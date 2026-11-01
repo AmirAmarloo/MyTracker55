@@ -342,7 +342,6 @@ const handleAdminSubmit = async () => {
             <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
               <Text style={styles.modalTitle}>Add Entry for Employee</Text>
 
-              {/* ۱. انتخاب کارمند */}
               <Text style={styles.label}>Select Employee:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                 {users.map((u) => (
@@ -358,7 +357,6 @@ const handleAdminSubmit = async () => {
                 ))}
               </ScrollView>
 
-              {/* انتخاب پروژه */}
               <Text style={styles.label}>Select Project:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                 {projects.map((p) => (
@@ -415,6 +413,8 @@ const handleAdminSubmit = async () => {
                   mode={showPicker.mode}
                   is24Hour={true}
                   display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  textColor="#000000" // 👈 اجبار رنگ سیاه برای اعداد روی iOS
+                  themeVariant="light" // 👈 اجبار تم روشن برای جلوگیری از محو شدن در حالت Dark Mode آیفون                  themeVariant="light"
                   onChange={onChangePicker}
                 />
               )}

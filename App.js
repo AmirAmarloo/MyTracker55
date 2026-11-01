@@ -1,4 +1,3 @@
-import React, { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -8,7 +7,8 @@ import { useProfileStore } from './src/state/useProfileStore';
 import { useProjectStore } from './src/state/useProjectStore'; 
 
 import ActivationScanScreen from './src/screens/ActivationScanScreen';
-import RegisterCompanyScreen from './src/screens/RegisterCompanyScreen'; // 👈 اضافه شد
+import RegisterCompanyScreen from './src/screens/RegisterCompanyScreen';
+import LoginScreen from './src/screens/LoginScreen'; // 👈 اضافه کردن صفحه لاگین که ساختیم
 import TimerPage from './src/screens/TimerPage'; 
 import DailyLogPage from './src/screens/DailyLogPage';
 import AdminReportsPage from './src/screens/AdminReportsPage';
@@ -18,13 +18,13 @@ import ManualEntryPage from './src/screens/ManualEntryPage';
 import AdminUsersPage from './src/screens/AdminUsersPage';
 
 const Tab = createBottomTabNavigator();
-const AuthStack = createNativeStackNavigator(); // 👈 استک برای مرحله احراز هویت و ثبت‌نام
+const AuthStack = createNativeStackNavigator();
 
 function MainTabNavigator() {
   const role = useProfileStore((state) => state.role);
   const projects = useProjectStore((state) => state.projects);
 
-  const initialRoute = (!projects || projects.length === 0) ? 'Projects' : 'Timer';
+  const initialRoute = (role === 'admin' && (!projects || projects.length === 0)) ? 'Projects' : 'Timer';
 
   return (
     <Tab.Navigator
@@ -60,18 +60,15 @@ function MainTabNavigator() {
 
 export default function App() {
   const profileStatus = useProfileStore((state) => state.profileStatus);
-  //const clearProfile = useProfileStore((state) => state.clearProfile); // 👈 متد پاکسازی استور
-
-//useEffect(() => {
-//    clearProfile();
-  //}, []);
 
   return (
     <NavigationContainer>
       {profileStatus === 'active' ? (
         <MainTabNavigator />
       ) : (
-        <AuthStack.Navigator screenOptions={{ headerShown: false }}>
+        <AuthStack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+          {/* 👈 حالا صفحه اول لاگین است */}
+          <AuthStack.Screen name="Login" component={LoginScreen} />
           <AuthStack.Screen name="RegisterCompany" component={RegisterCompanyScreen} />
           <AuthStack.Screen name="ActivationScan" component={ActivationScanScreen} />
         </AuthStack.Navigator>

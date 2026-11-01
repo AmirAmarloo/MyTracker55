@@ -9,6 +9,7 @@ import {
   Alert,
   Modal,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfileStore } from '../state/useProfileStore';
@@ -18,6 +19,7 @@ export default function AdminUsersPage() {
   const { tenantSchema } = useProfileStore();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // استیت‌های مودال و فرم ثبت‌نام/تولید توکن
   const [modalVisible, setModalVisible] = useState(false);
@@ -27,6 +29,11 @@ export default function AdminUsersPage() {
   // استیت‌های مودال نمایش توکن خروجی به ادمین
   const [tokenModalVisible, setTokenModalVisible] = useState(false);
   const [generatedToken, setGeneratedToken] = useState('');
+
+  // استیت‌های مودال ویرایش کاربر (شامل include_in_reports)
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [includeInReports, setIncludeInReports] = useState(true);
 
   // استخراج پویا‌ی companyId از tenantSchema موجود در استور
   const companyId = tenantSchema ? tenantSchema.replace('tenant_', '').replace(/_/g, '-') : '';
@@ -40,6 +47,7 @@ export default function AdminUsersPage() {
   const loadUsers = async () => {
     try {
       setLoading(true);
+      // بازگرداندن مسیر صحیح اندپوینت به /users/list مطابق با بک‌اند شما
       const res = await fetch(`${API_BASE_URL}/users/list?tenantSchema=${tenantSchema}`);
       const data = await res.json();
       if (res.ok) {
@@ -51,7 +59,7 @@ export default function AdminUsersPage() {
       setLoading(false);
     }
   };
-
+  
   const handleGenerateToken = async () => {
     if (!fullName.trim()) {
       Alert.alert('Error', 'Please enter full name.');
@@ -65,7 +73,6 @@ export default function AdminUsersPage() {
 
     try {
       const res = await fetch(
-        //`${API_BASE_URL}/admin/create-employee-token?company_id=${companyId}&employee_name=${encodeURIComponent(fullName.trim())}`,
         `${API_BASE_URL}/admin/create-employee-token?company_id=${companyId}&employee_name=${encodeURIComponent(fullName.trim())}&role=${role}`,
         {
           method: 'POST',
@@ -92,6 +99,43 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleOpenEditModal = (u: any) => {
+    setSelectedUser(u);
+    // بررسی مقدار includeInReports (اگر undefined بود پیش‌فرض true در نظر گرفته شود)
+    setIncludeInReports(u.includeInReports !== undefined ? u.includeInReports : true);
+    setEditModalVisible(true);
+  };
+
+  const handleSaveUserReportStatus = async () => {
+    if (!selectedUser) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/users/${selectedUser.id}/report-status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          includeInReports: includeInReports,
+          tenantSchema: tenantSchema,
+        }),
+      });
+
+      if (res.ok) {
+        Alert.alert('Success', 'User report settings updated successfully.');
+        setEditModalVisible(false);
+        loadUsers();
+      } else {
+        Alert.alert('Error', 'Failed to update user settings.');
+      }
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Server connection error.');
+    }
+  };
+
+  // فیلتر کردن کاربران بر اساس نام یا ایمیل برای سرچ‌بار
+  const filteredUsers = users.filter((u) => 
+    (u.displayName || u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (u.email || '').toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -101,21 +145,36 @@ export default function AdminUsersPage() {
         </TouchableOpacity>
       </View>
 
+      {/* سرچ‌بار */}
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by name or email..."
+          placeholderTextColor="#8E8E93"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+      </View>
+
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#007AFF" />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={styles.sectionTitle}>Tenant Employees & Admins ({users.length})</Text>
+          <Text style={styles.sectionTitle}>Tenant Employees & Admins ({filteredUsers.length})</Text>
 
-          {users.length === 0 ? (
-            <Text style={styles.emptyText}>No users found in this schema.</Text>
+          {filteredUsers.length === 0 ? (
+            <Text style={styles.emptyText}>No users found matching your search.</Text>
           ) : (
-            users.map((u) => (
-              <View key={u.id} style={styles.card}>
+            filteredUsers.map((u) => (
+              <TouchableOpacity 
+                key={u.id} 
+                style={styles.card}
+                onPress={() => handleOpenEditModal(u)}
+              >
                 <View style={styles.cardRow}>
-                  <Text style={styles.userName}>{u.fullName}</Text>
+                  <Text style={styles.userName}>{u.displayName || u.fullName}</Text>
                   <Text
                     style={[
                       styles.roleBadge,
@@ -126,7 +185,11 @@ export default function AdminUsersPage() {
                   </Text>
                 </View>
                 <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
-              </View>
+                
+                <Text style={[styles.reportStatusText, { color: (u.includeInReports !== false) ? '#34C759' : '#FF9500' }]}>
+                  {(u.includeInReports !== false) ? '📊 Included in Official Reports' : '🔕 Excluded from Reports'}
+                </Text>
+              </TouchableOpacity>
             ))
           )}
         </ScrollView>
@@ -214,6 +277,46 @@ export default function AdminUsersPage() {
           </View>
         </View>
       </Modal>
+
+      {/* Modal for editing user's include_in_reports status */}
+      <Modal visible={editModalVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Edit User Settings</Text>
+            {selectedUser && (
+              <>
+                <Text style={styles.label}>Name: {selectedUser.displayName || selectedUser.fullName}</Text>
+                <Text style={styles.label}>Email: {selectedUser.email || 'Registered via Token'}</Text>
+                
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLabel}>Include in Official Reports:</Text>
+                  <Switch
+                    value={includeInReports}
+                    onValueChange={setIncludeInReports}
+                    trackColor={{ false: '#767577', true: '#34C759' }}
+                  />
+                </View>
+
+                <View style={styles.modalBtnRow}>
+                  <TouchableOpacity
+                    style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
+                    onPress={() => setEditModalVisible(false)}
+                  >
+                    <Text style={styles.btnText}>Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                    onPress={handleSaveUserReportStatus}
+                  >
+                    <Text style={styles.btnText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -224,6 +327,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: 'bold', color: '#1C1C1E' },
   addBtn: { backgroundColor: '#007AFF', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
   addBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' },
+  searchContainer: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 5 },
+  searchInput: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, fontSize: 13, color: '#1C1C1E', borderWidth: 1, borderColor: '#C7C7CC' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scroll: { padding: 20 },
   sectionTitle: { fontSize: 15, fontWeight: 'bold', color: '#3A3A3C', marginBottom: 12 },
@@ -231,7 +336,8 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#FFFFFF', padding: 15, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: '#C7C7CC' },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   userName: { fontSize: 15, fontWeight: 'bold', color: '#1C1C1E' },
-  userEmail: { fontSize: 13, color: '#666' },
+  userEmail: { fontSize: 13, color: '#666', marginBottom: 4 },
+  reportStatusText: { fontSize: 11, fontWeight: '600', marginTop: 4 },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, fontSize: 10, fontWeight: 'bold' },
   adminBadge: { backgroundColor: '#FF3B30', color: '#FFF' },
   employeeBadge: { backgroundColor: '#007AFF', color: '#FFF' },
@@ -248,4 +354,6 @@ const styles = StyleSheet.create({
   modalBtnRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 20, gap: 10 },
   modalBtn: { flex: 1, padding: 12, borderRadius: 8, alignItems: 'center' },
   btnText: { color: '#FFFFFF', fontSize: 13, fontWeight: 'bold' },
+  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 15, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E5E5EA', paddingVertical: 10 },
+  switchLabel: { fontSize: 14, fontWeight: '600', color: '#1C1C1E' },
 });

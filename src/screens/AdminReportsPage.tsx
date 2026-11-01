@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -7,8 +7,6 @@ import { useTimeStore } from '../state/useTimeStore';
 import { useProfileStore } from '../state/useProfileStore';
 import { formatDurationHHMM } from '../helpers/timeFormatter';
 import { API_BASE_URL } from '../utils/config';
-
-//const API_BASE_URL = 'http://172.20.10.12:8000';
 
 export default function AdminReportsPage() {
   const entries = useTimeStore((state) => state.entries);
@@ -23,7 +21,30 @@ export default function AdminReportsPage() {
   const [selectedYear, setSelectedYear] = useState<number>(currentDate.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(currentDate.getMonth() + 1);
 
-  const unSyncedCount = entries.filter((e) => !e.synced).length;
+  const unSyncedEntries = entries.filter((e) => !e.synced);
+  const unSyncedCount = unSyncedEntries.length;
+
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchMonthlyReport(); // فراخوانی مجدد اطلاعات از سرور
+    setRefreshing(false);
+  };
+
+  const approvedMinutes = dbReport?.entries
+    ?.filter((e: any) => e.includeInReports !== false && e.approvalStatus === 'approved')
+    ?.reduce((sum: number, entry: any) => sum + (entry.durationMinutes || 0), 0) || 0;
+
+  const unapprovedMinutes = dbReport?.entries
+    ?.filter((e: any) => e.includeInReports !== false && e.approvalStatus === 'pending')
+    ?.reduce((sum: number, entry: any) => sum + (entry.durationMinutes || 0), 0) || 0;
+
+  const unofficialMinutes = dbReport?.entries
+    ?.filter((e: any) => e.includeInReports === false)
+    ?.reduce((sum: number, entry: any) => sum + (entry.durationMinutes || 0), 0) || 0;
+
 
   const fetchMonthlyReport = async () => {
     if (!tenantSchema) return;
@@ -49,12 +70,14 @@ export default function AdminReportsPage() {
   const handleSync = async () => {
     if (unSyncedCount === 0) {
       Alert.alert('Sync Status', 'All entries are already synced to the database.');
+      console.log("Entries from server:", dbReport?.entries);
+
       return;
     }
 
     await syncWithBackend();
     Alert.alert('Sync Complete', 'Data successfully saved to PostgreSQL database!');
-    fetchMonthlyReport(); // بروزرسانی گزارش پس از سینک
+    fetchMonthlyReport(); 
   };
 
   const handleExportCSV = async () => {
@@ -66,7 +89,6 @@ export default function AdminReportsPage() {
     try {
       let csvContent = 'Type,Date,Client,Project,Start Time,End Time,Duration (Minutes),Note/Status\n';
 
-      // افزودن کارهای ثبت‌شده
       dbReport.entries.forEach((item: any) => {
         const entryDate = new Date(parseInt(item.startTime)).toLocaleDateString('de-DE');
         const startTimeStr = new Date(parseInt(item.startTime)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -79,7 +101,6 @@ export default function AdminReportsPage() {
         csvContent += `"Work","${entryDate}","${cleanClient}","${cleanProject}","${startTimeStr}","${endTimeStr}",${durationMin},"Synced"\n`;
       });
 
-      // افزودن مرخصی‌ها و استعلاجی‌ها به فایل CSV
       dbReport.absences.forEach((abs: any) => {
         csvContent += `"Absence","${abs.startDate} to ${abs.endDate}","-","-","-","-",0,"${abs.absenceType.toUpperCase()}"\n`;
       });
@@ -105,15 +126,21 @@ export default function AdminReportsPage() {
     }
   };
 
-  // محاسبه مجموع زمان کارکرد ماه از دیتابیس
+  // محاسبه مجموع زمان کارکرد ماه (رکوردهای تایید شده)
   const totalMonthMinutes = dbReport?.entries?.reduce(
     (sum: number, entry: any) => sum + (entry.durationMinutes || 0),
     0
   ) || 0;
+        
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
+      <ScrollView 
+        contentContainerStyle={{ paddingBottom: 30 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#007AFF" />
+        }
+      >
         <View style={styles.header}>
           <Text style={styles.companyTitle}>{clientName || 'Tenant Account'}</Text>
           <Text style={styles.badge}>ADMIN DASHBOARD & AUDIT</Text>
@@ -155,17 +182,22 @@ export default function AdminReportsPage() {
           </View>
         </View>
 
-        {/* کارت‌های آماری */}
+        {/* ردیف دو باکس آماری: Month Work Time (تایید شده) و Unapproved Work Time (تایید نشده) */}
         <View style={styles.statsRow}>
-          <View style={styles.summaryCard}>
-            <Text style={styles.cardTitle}>Unsynced Records</Text>
-            <Text style={styles.statValue}>{unSyncedCount} Pending</Text>
+          <View style={[styles.summaryCard, { backgroundColor: '#34C759' }]}>
+            <Text style={styles.cardTitle}>Month Work Time (Approved)</Text>
+            <Text style={styles.statValue}>{formatDurationHHMM(approvedMinutes)}</Text>
           </View>
 
-          <View style={[styles.summaryCard, { backgroundColor: '#34C759' }]}>
-            <Text style={styles.cardTitle}>Month Work Time</Text>
-            <Text style={styles.statValue}>{formatDurationHHMM(totalMonthMinutes)}</Text>
+          <View style={[styles.summaryCard, { backgroundColor: '#FF9500' }]}>
+            <Text style={styles.cardTitle}>Unapproved Time</Text>
+            <Text style={styles.statValue}>{formatDurationHHMM(unapprovedMinutes)}</Text>
           </View>
+        </View>
+
+        <View style={[styles.summaryCard, { backgroundColor: '#5856D6' }]}>
+            <Text style={styles.cardTitle}>Unofficial / Cash</Text>
+            <Text style={styles.statValue}>{formatDurationHHMM(unofficialMinutes)}</Text>
         </View>
 
         {isLoading ? (
@@ -177,6 +209,21 @@ export default function AdminReportsPage() {
             </Text>
           </View>
         )}
+
+        {/* باکس کوچک‌تر و منتقل‌شده به پایین برای رکوردهای Unsync */}
+        <View style={styles.unsyncContainer}>
+          <View style={styles.unsyncHeaderRow}>
+            <Text style={styles.unsyncTitle}>Unsynced Local Entries</Text>
+            <Text style={styles.unsyncBadgeCount}>{unSyncedCount} Pending</Text>
+          </View>
+          {unSyncedCount > 0 ? (
+            <Text style={styles.unsyncSubtitle}>
+              You have {unSyncedCount} local time record(s) waiting to be synced.
+            </Text>
+          ) : (
+            <Text style={styles.unsyncSubtitle}>All local entries are fully synchronized.</Text>
+          )}
+        </View>
 
         <View style={styles.section}>
           <TouchableOpacity style={styles.syncButton} onPress={handleSync}>
@@ -213,14 +260,30 @@ const styles = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: 12, marginBottom: 15 },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#007AFF',
     padding: 16,
     borderRadius: 12,
   },
-  cardTitle: { fontSize: 11, color: 'rgba(255,255,255,0.8)', fontWeight: 'bold' },
-  statValue: { fontSize: 22, fontWeight: 'bold', color: '#fff', marginTop: 5 },
-  dbInfoContainer: { paddingVertical: 8, marginBottom: 10 },
+  cardTitle: { fontSize: 11, color: 'rgba(255,255,255,0.9)', fontWeight: 'bold' },
+  statValue: { fontSize: 20, fontWeight: 'bold', color: '#fff', marginTop: 5 },
+  dbInfoContainer: { paddingVertical: 4, marginBottom: 10 },
   dbInfoText: { fontSize: 13, color: '#666', fontStyle: 'italic' },
+  unsyncContainer: {
+    backgroundColor: '#FFF3CD',
+    borderColor: '#FFEEBA',
+    borderWidth: 1,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 15,
+  },
+  unsyncHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  unsyncTitle: { fontSize: 13, fontWeight: 'bold', color: '#856404' },
+  unsyncBadgeCount: { fontSize: 12, fontWeight: 'bold', color: '#fff', backgroundColor: '#856404', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  unsyncSubtitle: { fontSize: 12, color: '#856404' },
   section: { marginTop: 5 },
   syncButton: {
     backgroundColor: '#34C759',
