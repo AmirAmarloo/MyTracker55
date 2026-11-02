@@ -14,6 +14,7 @@ import { useTimeStore } from '../state/useTimeStore';
 import { useProfileStore } from '../state/useProfileStore';
 import { useNavigation } from '@react-navigation/native';
 import { API_BASE_URL } from '../utils/config';
+import * as Notifications from 'expo-notifications';
 
 export default function TimerPage() {
   const navigation = useNavigation<any>();
@@ -31,6 +32,39 @@ export default function TimerPage() {
       fetchUserProjects();
     }
   }, [tenantSchema, role, userId]);
+
+  useEffect(() => {
+  async function requestPermissions() {
+    const { status } = await Notifications.requestPermissionsAsync();
+    if (status !== 'granted') {
+      console.log('Notification permissions not granted!');
+    }
+  }
+  requestPermissions();
+  }, []);
+
+
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      useTimeStore.getState().checkCompliance();
+    }, 60000); // بررسی هر ۱ دقیقه یک‌بار
+
+    return () => clearInterval(interval);
+  }, []);
+
+
+  // این کد را می‌توانید در فایل App.tsx یا کامپوننت اصلی خود قرار دهید
+useEffect(() => {
+  // گوش دادن به کلیک کاربر روی نوتیفیکیشن
+  const subscription = Notifications.addNotificationResponseReceivedListener(response => {
+    console.log("User tapped the notification:", response);
+    // اینجا می‌توانید کاربر را به صفحه مورد نظر هدایت کنید
+    // مثلاً: navigation.navigate('Timer');
+  });
+
+  return () => subscription.remove();
+}, []);
 
   const fetchUserProjects = async () => {
     try {

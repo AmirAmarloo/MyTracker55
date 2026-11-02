@@ -24,6 +24,7 @@ export default function ManualEntryPage() {
   
   const [startDate, setStartDate] = useState(new Date());
   const [endDate, setEndDate] = useState(new Date(Date.now() + 3600000));
+  const [breakDuration, setBreakDuration] = useState('0'); // 👈 فیلد جدید برای ثبت استراحت (دقیقه)
   const [note, setNote] = useState('');
 
   const [showPicker, setShowPicker] = useState<{
@@ -46,10 +47,6 @@ export default function ManualEntryPage() {
 
       const res = await fetch(url);
       const data = await res.json();
-
-      console.log("API URL called:", url);
-      console.log("Response status:", res.status);
-      console.log("Response data:", data);
       
       if (res.ok) {
         let allProjects: any[] = [];
@@ -88,7 +85,16 @@ export default function ManualEntryPage() {
       return;
     }
 
-    const duration = Math.round((endTime - startTime) / (1000 * 60));
+    const totalSpanMinutes = Math.round((endTime - startTime) / (1000 * 60));
+    const breakMins = parseInt(breakDuration) || 0;
+
+    if (breakMins >= totalSpanMinutes) {
+      Alert.alert('Error', 'Break duration cannot be greater than or equal to total working time.');
+      return;
+    }
+
+    // محاسبه کار خالص (Net Duration) با کسر استراحت از کل زمان
+    const netDuration = totalSpanMinutes - breakMins;
     const selectedProj = projects.find((p) => p.id === selectedProjectId);
     const currentUserId = userId || 'usr_device_user';
 
@@ -100,7 +106,9 @@ export default function ManualEntryPage() {
       clientName: selectedProj?.clientName || '',
       startTime,
       endTime,
-      duration,
+      duration: netDuration, // 👈 ارسال کار خالص
+      totalBreakDuration: breakMins, // 👈 ارسال مجموع زمان استراحت برای بررسی قوانین ArbZG
+      breaks: breakMins > 0 ? [{ id: 'manual_break_1', startTime, endTime: startTime + breakMins * 60000, duration: breakMins }] : [],
       note: note.trim(),
       isAdminAction: false,
     };
@@ -112,12 +120,16 @@ export default function ManualEntryPage() {
         body: JSON.stringify(payload),
       });
 
+      const resData = await res.json();
+
       if (res.ok) {
         Alert.alert('Success', 'Manual entry submitted successfully and waiting for admin approval.');
         setNote('');
+        setBreakDuration('0');
         setSelectedProjectId('');
       } else {
-        Alert.alert('Error', 'Failed to submit manual entry.');
+        // نمایش خطای دقیق سرور (مانند خطاهای نقض قوانین ArbZG)
+        Alert.alert('Compliance Error', resData.detail || 'Failed to submit manual entry.');
       }
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Server connection error.');
@@ -195,6 +207,16 @@ export default function ManualEntryPage() {
             <Text style={styles.pickerBtnText}>⏰ {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
           </TouchableOpacity>
         </View>
+
+        {/* فیلد ثبت مدت زمان استراحت به دقیقه */}
+        <Text style={styles.label}>Break Duration (Minutes):</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="e.g. 30"
+          value={breakDuration}
+          onChangeText={setBreakDuration}
+        />
 
         {showPicker.target !== null && (
           <DateTimePicker

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
   Alert,
   Modal,
   TextInput,
@@ -16,8 +17,8 @@ import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
-import { useProjectStore } from '../state/useProjectStore';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useAbsenceStore } from '../state/useAbsenceStore';
 
 export default function AdminApprovalPage() {
   const { tenantSchema } = useProfileStore();
@@ -25,13 +26,13 @@ export default function AdminApprovalPage() {
   const [pendingEntries, setPendingEntries] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
-  //const { projects: storeProjects } = useProjectStore();
-  // Modal states
+
+  // Modal states for Manual Entry
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [startDateStr, setStartDateStr] = useState('');
-  const [endDateStr, setEndDateStr] = useState('');
+  const [employeeAssignedProjects, setEmployeeAssignedProjects] = useState<any[]>([]); // 👈 پروژه‌های فیلترشده برای کارمند انتخابی
+  
   const [note, setNote] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -57,7 +58,7 @@ export default function AdminApprovalPage() {
     setShowPicker({ target: null, mode: 'date' });
   };
 
-// 🌟 هر بار که ادمین وارد این تب می‌شود، داده‌ها به صورت خودکار رفرش می‌شوند
+  // 🌟 هر بار که ادمین وارد این تب می‌شود، داده‌ها به صورت خودکار رفرش می‌شوند
   useFocusEffect(
     useCallback(() => {
       if (tenantSchema) {
@@ -69,18 +70,12 @@ export default function AdminApprovalPage() {
   );
 
   // 1. Load pending entries
-const loadPendingEntries = async () => {
+  const loadPendingEntries = async () => {
     try {
-      console.log('--- CURRENT TENANT SCHEMA ---:', tenantSchema);
       const res = await fetch(`${API_BASE_URL}/time-entries/pending?tenantSchema=${tenantSchema}`);
       const data = await res.json();
-      console.log('--- FULL API RESPONSE ---:', data); // 👈 خروجی کامل را در کنسول چک کنید
-      
       if (res.ok) {
         setPendingEntries(data.entries || []);
-        console.log('--- SETTED ENTRIES COUNT ---:', (data.entries || []).length);
-      } else {
-        console.log('--- API FAILED WITH STATUS ---:', res.status);
       }
     } catch (error) {
       console.error('Failed to load pending entries:', error);
@@ -119,6 +114,26 @@ const loadPendingEntries = async () => {
     }
   };
 
+  // 🌟 انتخاب کارمند در فرم ثبت دستی و دریافت پروژه‌های مختص او
+  const handleSelectEmployeeForManualEntry = async (userId: string) => {
+    setSelectedUserId(userId);
+    setSelectedProjectId(''); // ریست کردن پروژه انتخابی قبلی
+    setEmployeeAssignedProjects([]);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/projects/assigned-list?tenantSchema=${tenantSchema}&userId=${userId}&isAdmin=false`);
+      const data = await res.json();
+      if (res.ok) {
+        const assignedIds = data.projects.map((p: any) => p.id);
+        // فیلتر کردن پروژه‌های کل شرکت بر اساس لیست مجاز این کارمند
+        const filtered = projects.filter((p) => assignedIds.includes(p.id));
+        setEmployeeAssignedProjects(filtered);
+      }
+    } catch (error) {
+      console.error('Failed to load assigned projects for user:', error);
+    }
+  };
+
   // 4. Approve or reject entry
   const handleAction = async (entryId: string, status: 'approved' | 'rejected') => {
     try {
@@ -144,8 +159,7 @@ const loadPendingEntries = async () => {
   };
 
   // 5. Admin manual entry submission
-const handleAdminSubmit = async () => {
-    // 🌟 بررسی فیلدها با استفاده از startDate و endDate واقعی
+  const handleAdminSubmit = async () => {
     if (!selectedUserId || !selectedProjectId || !startDate || !endDate || !note.trim()) {
       Alert.alert('Error', 'Please fill in all fields.');
       return;
@@ -178,11 +192,16 @@ const handleAdminSubmit = async () => {
         isAdminAction: true,
       };
 
+
+      console.log('Sending Admin Manual Entry Payload:', JSON.stringify(payload, null, 2));
+
       const res = await fetch(`${API_BASE_URL}/time-entries/manual`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+
+      const responseData = await res.json();
 
       if (res.ok) {
         Alert.alert('Success', 'Time entry added and approved successfully.');
@@ -190,8 +209,10 @@ const handleAdminSubmit = async () => {
         setNote('');
         setSelectedUserId('');
         setSelectedProjectId('');
+        setEmployeeAssignedProjects([]);
       } else {
-        Alert.alert('Error', 'Failed to submit entry.');
+        console.error('Server error response (400):', responseData);
+        Alert.alert('Error', responseData.detail || 'Failed to submit entry.');     
       }
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Server connection error.');
@@ -204,7 +225,6 @@ const handleAdminSubmit = async () => {
       await Promise.all([
         loadPendingEntries(),
         loadUsers(),
-       // loadProjects()
       ]);
     } catch (error) {
       console.error(error);
@@ -216,14 +236,13 @@ const handleAdminSubmit = async () => {
   const [assignModalVisible, setAssignModalVisible] = useState(false);
   const [selectedUserForAssign, setSelectedUserForAssign] = useState<string>('');
   const [assignedProjectIds, setAssignedProjectIds] = useState<string[]>([]);
-  // دریافت پروژه‌های انتساب‌داده شده به کاربر انتخاب‌شده
+
   const fetchAssignedProjectsForUser = async (userId: string) => {
     setSelectedUserForAssign(userId);
     try {
       const res = await fetch(`${API_BASE_URL}/projects/assigned-list?tenantSchema=${tenantSchema}&userId=${userId}&isAdmin=false`);
       const data = await res.json();
       if (res.ok) {
-        // فرض بر این است که سرور لیست پروژه‌های کاربر را برمی‌گرداند
         const ids = data.projects.map((p: any) => p.id);
         setAssignedProjectIds(ids);
       }
@@ -232,7 +251,6 @@ const handleAdminSubmit = async () => {
     }
   };
 
-  // ثبت یا تغییر انتساب پروژه
   const handleToggleProjectAssignment = async (projectId: string) => {
     if (!selectedUserForAssign) {
       Alert.alert('Error', 'Please select an employee first.');
@@ -251,7 +269,6 @@ const handleAdminSubmit = async () => {
       });
 
       if (res.ok) {
-        // به‌روزرسانی محلی لیست تیک‌ها
         if (assignedProjectIds.includes(projectId)) {
           setAssignedProjectIds(assignedProjectIds.filter(id => id !== projectId));
         } else {
@@ -265,39 +282,230 @@ const handleAdminSubmit = async () => {
     }
   };
 
+  const { absences, isLoading, fetchAbsences, updateApproval } = useAbsenceStore();
+
+  useEffect(() => {
+    fetchAbsences();
+  }, []);
+
+  const handleActionAbsence = async (id: string | undefined, status: string) => {
+    if (!id) return;
+    const success = await updateApproval(id, status);
+    if (success) {
+      Alert.alert('Success', `Absence request has been ${status}.`);
+    } else {
+      Alert.alert('Error', 'Failed to update status.');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>🛡️ Admin Approval Panel</Text>
-        <TouchableOpacity style={styles.adminActionBtn} onPress={() => 
-        {
-          loadProjects();
-          loadUsers();
-          setModalVisible(true)
-        }}
-          >
-          <Text style={styles.adminActionText}>+ Manual Entry</Text>
-        </TouchableOpacity>
-        
       </View>
 
-      <View style={styles.header}>
-      {/* دکمه باز کردن مدیریت دسترسی پروژه‌ها */}
-        <TouchableOpacity 
-          style={styles.manageProjectsBtn} 
-          onPress={() => setAssignModalVisible(true)}
-        >
-          <Text style={styles.manageProjectsBtnText}>⚙️ Manage User Projects</Text>
-        </TouchableOpacity>
-      </View>
+      {/* Manual Entry Modal for Admin */}
+      <Modal visible={modalVisible} animationType="slide" transparent={true}>
+        {/* کدهای مدال دستی بدون تغییر جایگزین شوند */}
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
+              <Text style={styles.modalTitle}>Add Entry for Employee</Text>
 
+              {/* انتخاب کارمند */}
+              <Text style={styles.label}>Select Employee:</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                {users.map((u) => (
+                  <TouchableOpacity
+                    key={u.id}
+                    style={[styles.chip, selectedUserId === u.id && styles.selectedChip]}
+                    onPress={() => handleSelectEmployeeForManualEntry(u.id)}
+                  >
+                    <Text style={[styles.chipText, selectedUserId === u.id && styles.selectedChipText]}>
+                      {u.fullName}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
 
+              {/* انتخاب پروژه */}
+              <Text style={styles.label}>Select Project:</Text>
+              {!selectedUserId ? (
+                <Text style={styles.subLabelHint}>👉 Please select an employee first.</Text>
+              ) : employeeAssignedProjects.length === 0 ? (
+                <Text style={styles.subLabelHint}>⚠️ No projects assigned to this employee.</Text>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                  {employeeAssignedProjects.map((p) => (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={[styles.chip, selectedProjectId === p.id && styles.selectedChip]}
+                      onPress={() => setSelectedProjectId(p.id)}
+                    >
+                      <Text style={[styles.chipText, selectedProjectId === p.id && styles.selectedChipText]}>
+                        {p.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              {/* انتخاب زمان شروع */}
+              <Text style={styles.label}>Start Time:</Text>
+              <View style={styles.dateTimeRow}>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  onPress={() => setShowPicker({ target: 'start', mode: 'date' })}
+                >
+                  <Text style={styles.pickerBtnText}>📅 {startDate.toLocaleDateString()}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  onPress={() => setShowPicker({ target: 'start', mode: 'time' })}
+                >
+                  <Text style={styles.pickerBtnText}>⏰ {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* انتخاب زمان پایان */}
+              <Text style={styles.label}>End Time:</Text>
+              <View style={styles.dateTimeRow}>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  onPress={() => setShowPicker({ target: 'end', mode: 'date' })}
+                >
+                  <Text style={styles.pickerBtnText}>📅 {endDate.toLocaleDateString()}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.pickerBtn}
+                  onPress={() => setShowPicker({ target: 'end', mode: 'time' })}
+                >
+                  <Text style={styles.pickerBtnText}>⏰ {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                </TouchableOpacity>
+              </View>
+
+              {showPicker.target !== null && (
+                <DateTimePicker
+                  value={showPicker.target === 'start' ? startDate : endDate}
+                  mode={showPicker.mode}
+                  is24Hour={true}
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  textColor="#000000"
+                  themeVariant="light"
+                  onChange={onChangePicker}
+                />
+              )}
+
+              <Text style={styles.label}>Note / Reason:</Text>
+              <TextInput
+                style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
+                multiline
+                placeholder="Admin note..."
+                value={note}
+                onChangeText={setNote}
+              />
+
+              <View style={styles.modalBtnRow}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
+                  onPress={() => setModalVisible(false)}
+                >
+                  <Text style={styles.btnText}>Cancel</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                  onPress={handleAdminSubmit}
+                >
+                  <Text style={styles.btnText}>Save & Approve</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal for Assigning Projects to Users */}
+      <Modal visible={assignModalVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
+              <Text style={styles.modalTitle}>Assign Projects to Employee</Text>
+
+              <Text style={styles.label}>Select Employee:</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                {users.map((u) => (
+                  <TouchableOpacity
+                    key={u.id}
+                    style={[styles.chip, selectedUserForAssign === u.id && styles.selectedChip]}
+                    onPress={() => fetchAssignedProjectsForUser(u.id)}
+                  >
+                    <Text style={[styles.chipText, selectedUserForAssign === u.id && styles.selectedChipText]}>
+                      {u.fullName}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <Text style={styles.label}>Projects (Tap to toggle access):</Text>
+              {projects.map((p) => {
+                const isAssigned = assignedProjectIds.includes(p.id);
+                return (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={[styles.projectRowItem, isAssigned && styles.projectRowItemActive]}
+                    onPress={() => handleToggleProjectAssignment(p.id)}
+                  >
+                    <Text style={[styles.projectRowText, isAssigned && styles.projectRowTextActive]}>
+                      {isAssigned ? '✅ ' : '⬜️ '} {p.name} ({p.clientName})
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#8E8E93', marginTop: 20 }]}
+                onPress={() => setAssignModalVisible(false)}
+              >
+                <Text style={styles.btnText}>Done / Close</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>    
+
+      {/* اسکرول‌وی اصلی صفحه */}
       <ScrollView 
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#007AFF" />
         }
       >
+        {/* دکمه‌های مدیریتی بالای صفحه به صورت منظم و تمام‌عرض */}
+        <View style={{ marginBottom: 20 }}>
+          <TouchableOpacity 
+            style={styles.manageProjectsBtn} 
+            onPress={() => setAssignModalVisible(true)}
+          >
+            <Text style={styles.manageProjectsBtnText}>⚙️ Manage User Projects</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.manageProjectsBtn, { backgroundColor: '#34C759', marginBottom: 0 }]} 
+            onPress={() => {
+              loadProjects();
+              loadUsers();
+              setSelectedUserId('');
+              setSelectedProjectId('');
+              setEmployeeAssignedProjects([]);
+              setModalVisible(true);
+            }}
+          >
+            <Text style={styles.manageProjectsBtnText}>➕ Manual Entry for Employee</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* 1. بخش Pending Requests */}
         <Text style={styles.sectionTitle}>Pending Requests ({pendingEntries.length})</Text>
 
         {pendingEntries.length === 0 ? (
@@ -332,176 +540,61 @@ const handleAdminSubmit = async () => {
             </View>
           ))
         )}
-      </ScrollView>
 
-      {/* Manual Entry Modal for Admin */}
-      {/* Manual Entry Modal for Admin */}
-      <Modal visible={modalVisible} animationType="slide" transparent={true}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-              <Text style={styles.modalTitle}>Add Entry for Employee</Text>
-
-              <Text style={styles.label}>Select Employee:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-                {users.map((u) => (
-                  <TouchableOpacity
-                    key={u.id}
-                    style={[styles.chip, selectedUserId === u.id && styles.selectedChip]}
-                    onPress={() => setSelectedUserId(u.id)}
-                  >
-                    <Text style={[styles.chipText, selectedUserId === u.id && styles.selectedChipText]}>
-                      {u.fullName}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={styles.label}>Select Project:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-                {projects.map((p) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={[styles.chip, selectedProjectId === p.id && styles.selectedChip]}
-                    onPress={() => setSelectedProjectId(p.id)}
-                  >
-                    <Text style={[styles.chipText, selectedProjectId === p.id && styles.selectedChipText]}>
-                      {p.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* ۲. انتخاب زمان شروع با DateTimePicker */}
-              <Text style={styles.label}>Start Time:</Text>
-              <View style={styles.dateTimeRow}>
-                <TouchableOpacity
-                  style={styles.pickerBtn}
-                  onPress={() => setShowPicker({ target: 'start', mode: 'date' })}
-                >
-                  <Text style={styles.pickerBtnText}>📅 {startDate.toLocaleDateString()}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.pickerBtn}
-                  onPress={() => setShowPicker({ target: 'start', mode: 'time' })}
-                >
-                  <Text style={styles.pickerBtnText}>⏰ {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* انتخاب زمان پایان با DateTimePicker */}
-              <Text style={styles.label}>End Time:</Text>
-              <View style={styles.dateTimeRow}>
-                <TouchableOpacity
-                  style={styles.pickerBtn}
-                  onPress={() => setShowPicker({ target: 'end', mode: 'date' })}
-                >
-                  <Text style={styles.pickerBtnText}>📅 {endDate.toLocaleDateString()}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.pickerBtn}
-                  onPress={() => setShowPicker({ target: 'end', mode: 'time' })}
-                >
-                  <Text style={styles.pickerBtnText}>⏰ {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* نمایش DatePicker */}
-              {showPicker.target !== null && (
-                <DateTimePicker
-                  value={showPicker.target === 'start' ? startDate : endDate}
-                  mode={showPicker.mode}
-                  is24Hour={true}
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  textColor="#000000" // 👈 اجبار رنگ سیاه برای اعداد روی iOS
-                  themeVariant="light" // 👈 اجبار تم روشن برای جلوگیری از محو شدن در حالت Dark Mode آیفون                  themeVariant="light"
-                  onChange={onChangePicker}
-                />
-              )}
-
-              <Text style={styles.label}>Note / Reason:</Text>
-              <TextInput
-                style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
-                multiline
-                placeholder="Admin note..."
-                value={note}
-                onChangeText={setNote}
-              />
-
-              <View style={styles.modalBtnRow}>
-                <TouchableOpacity
-                  style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
-                  onPress={() => setModalVisible(false)}
-                >
-                  <Text style={styles.btnText}>Cancel</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
-                  onPress={handleAdminSubmit}
-                >
-                  <Text style={styles.btnText}>Save & Approve</Text>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          </View>
+        {/* 2. بخش Leave & Absence Approvals (با استایل کاملاً هماهنگ با کارت‌های بالا) */}
+        <View style={{ marginTop: 25, marginBottom: 10 }}>
+          <Text style={styles.sectionTitle}>Leave & Absence Approvals</Text>
+          <Text style={{ fontSize: 12, color: '#8E8E93', marginBottom: 12 }}>Review and manage employee absence requests</Text>
         </View>
-      </Modal>
 
-{/* Modal for Assigning Projects to Users */}
-      <Modal visible={assignModalVisible} animationType="slide" transparent={true}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-              <Text style={styles.modalTitle}>Assign Projects to Employee</Text>
+        {isLoading ? (
+          <ActivityIndicator size="large" color="#007AFF" style={{ marginVertical: 20 }} />
+        ) : absences.length === 0 ? (
+          <Text style={styles.emptyText}>No pending absence requests found.</Text>
+        ) : (
+          absences.map((abs, index) => (
+            <View key={`absence-${abs.id || index}`} style={styles.card}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text style={styles.userName}>🏖️ Type: {abs.absenceType?.toUpperCase()}</Text>
+                <View style={[
+                  styles.badge, 
+                  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: abs.approvalStatus === 'approved' ? '#E8F8ED' : abs.approvalStatus === 'rejected' ? '#FDE8E8' : '#FFF3CD' }
+                ]}>
+                  <Text style={[
+                    styles.badgeText, 
+                    { color: abs.approvalStatus === 'approved' ? '#34C759' : abs.approvalStatus === 'rejected' ? '#FF3B30' : '#856404', textTransform: 'uppercase' }
+                  ]}>
+                    {abs.approvalStatus || 'pending'}
+                  </Text>
+                </View>
+              </View>
 
-              {/* انتخاب کارمند */}
-              <Text style={styles.label}>Select Employee:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-                {users.map((u) => (
-                  <TouchableOpacity
-                    key={u.id}
-                    style={[styles.chip, selectedUserForAssign === u.id && styles.selectedChip]}
-                    onPress={() => fetchAssignedProjectsForUser(u.id)}
-                  >
-                    <Text style={[styles.chipText, selectedUserForAssign === u.id && styles.selectedChipText]}>
-                      {u.fullName}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              <Text style={styles.timeText}>📅 From: {abs.startDate} To: {abs.endDate}</Text>
+              {abs.note ? <Text style={styles.timeText}>📝 Note: {abs.note}</Text> : null}
 
-              {/* لیست پروژه‌ها با قابلیت انتخاب/لغو */}
-              <Text style={styles.label}>Projects (Tap to toggle access):</Text>
-              {projects.map((p) => {
-                const isAssigned = assignedProjectIds.includes(p.id);
-                return (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={[styles.projectRowItem, isAssigned && styles.projectRowItemActive]}
-                    onPress={() => handleToggleProjectAssignment(p.id)}
-                  >
-                    <Text style={[styles.projectRowText, isAssigned && styles.projectRowTextActive]}>
-                      {isAssigned ? '✅ ' : '⬜️ '} {p.name} ({p.clientName})
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              {/* دکمه‌های تایید و رد کاملاً هم‌شکل با کارت‌های کارکرد */}
+              <View style={styles.btnRow}>
+                <TouchableOpacity 
+                  style={[styles.actionBtn, styles.approveBtn]} 
+                  onPress={() => handleActionAbsence(abs.id, 'approved')}
+                >
+                  <Text style={styles.btnText}>Approve</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#8E8E93', marginTop: 20 }]}
-                onPress={() => setAssignModalVisible(false)}
-              >
-                <Text style={styles.btnText}>Done / Close</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>      
+                <TouchableOpacity 
+                  style={[styles.actionBtn, styles.rejectBtn]} 
+                  onPress={() => handleActionAbsence(abs.id, 'rejected')}
+                >
+                  <Text style={styles.btnText}>Reject</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView> 
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F2F2F7' },
   header: { padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#C7C7CC' },
@@ -524,6 +617,7 @@ const styles = StyleSheet.create({
   modalContent: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 20, maxHeight: '90%' },
   modalTitle: { fontSize: 17, fontWeight: 'bold', marginBottom: 15, color: '#1C1C1E' },
   label: { fontSize: 12, fontWeight: '600', color: '#3A3A3C', marginBottom: 4, marginTop: 8 },
+  subLabelHint: { fontSize: 12, color: '#8E8E93', fontStyle: 'italic', marginVertical: 6 },
   chipsRow: { flexDirection: 'row', marginBottom: 10 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#F2F2F7', borderRadius: 6, marginRight: 6, borderWidth: 1, borderColor: '#C7C7CC' },
   selectedChip: { backgroundColor: '#007AFF', borderColor: '#007AFF' },
@@ -551,8 +645,7 @@ const styles = StyleSheet.create({
     color: '#1C1C1E', 
     fontWeight: '500' 
   },
-
-manageProjectsBtn: {
+  manageProjectsBtn: {
     backgroundColor: '#007AFF',
     padding: 12,
     borderRadius: 8,
@@ -584,4 +677,7 @@ manageProjectsBtn: {
     fontWeight: '600',
     color: '#007AFF',
   },  
+  dateText: { fontSize: 13, color: '#3A3A3C', marginBottom: 6 },
+  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  badgeText: { fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
 });

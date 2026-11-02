@@ -324,7 +324,7 @@ export default function AdminUsersPage() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F2F2F7' },
   header: { padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#C7C7CC' },
-  title: { fontSize: 17, fontWeight: 'bold', color: '#1C1C1E' },
+  title: { fontSize: 15, fontWeight: 'bold', color: '#1C1C1E' },
   addBtn: { backgroundColor: '#007AFF', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
   addBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' },
   searchContainer: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 5 },

@@ -61,6 +61,11 @@ export default function ProjectsPage() {
   const [selectedClientId, setSelectedClientId] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
+// States for Editing Project
+  const [editingProjectId, setEditingProjectId] =useState<string | null>(null);
+  const [editProjectName, setEditProjectName] = useState('');
+  const [editProjectDesc, setEditProjectDesc] = useState('');
+  const [editProjectIsActive, setEditProjectIsActive] = useState<boolean>(true);
 
   const fetchData = async () => {
       if (!tenantSchema) return;
@@ -169,6 +174,43 @@ export default function ProjectsPage() {
     }
   };
 
+  const handleUpdateProject = async (projectId: string) => {
+      if (!editProjectName.trim()) {
+        Alert.alert('Error', 'Project name cannot be empty.');
+        return;
+      }
+      try {
+        const response = await fetch(`${API_BASE_URL}/projects/update`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantSchema,
+            projectId,
+            name: editProjectName.trim(),
+            description: editProjectDesc.trim() || null,
+            isActive: editProjectIsActive,
+          }),
+        });
+
+        if (response.ok) {
+          Alert.alert('Success', 'Project updated successfully!');
+          // آپدیت کردن استور محلی
+          useProjectStore.getState().updateProject(
+            projectId, 
+            editProjectName.trim(), 
+            editProjectDesc.trim(), 
+            editProjectIsActive
+          );
+          setEditingProjectId(null);
+          fetchData();
+        } else {
+          Alert.alert('Error', 'Failed to update project.');
+        }
+      } catch (error: any) {
+        Alert.alert('Error', error.message || 'Network request failed.');
+      }
+    };  
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -274,7 +316,7 @@ export default function ProjectsPage() {
         ) : clients.length === 0 ? (
           <Text style={styles.emptyText}>No clients found in database.</Text>
         ) : (
-          clients.map((c) => (
+          clients.map((c: Client) => (
             <View key={c.id} style={styles.clientCard}>
               <Text style={styles.clientNameHeader}>🏢 {c.name}</Text>
               {c.taxId ? <Text style={styles.clientDetail}>Tax ID: {c.taxId}</Text> : null}
@@ -286,22 +328,100 @@ export default function ProjectsPage() {
                 {c.projects.length === 0 ? (
                   <Text style={styles.noProjectsText}>No projects added yet.</Text>
                 ) : (
-                  c.projects.map((p) => (
+                  c.projects.map((p: Project) => (
                     <View key={p.id} style={styles.projectRow}>
-                      <View style={styles.projectInfoRow}>
-                        <Text style={styles.projectName}>🔹 {p.name}</Text>
-                        <Text style={styles.projectTimeBadge}>
-                          ⏱️ {formatWorkTime(p.totalMinutes)}
-                        </Text>
-                      </View>
-                      {p.description ? <Text style={styles.projectDesc}>{p.description}</Text> : null}
+                      {editingProjectId === p.id ? (
+                        /* --- حالت ویرایش پروژه --- */
+                        <View style={{ paddingVertical: 8 }}>
+                          <TextInput
+                            style={styles.input}
+                            value={editProjectName}
+                            onChangeText={setEditProjectName}
+                            placeholder="Project Name"
+                            placeholderTextColor="#8E8E93"
+                          />
+                          <TextInput
+                            style={styles.input}
+                            value={editProjectDesc}
+                            onChangeText={setEditProjectDesc}
+                            placeholder="Description"
+                            placeholderTextColor="#8E8E93"
+                          />
+                          
+                          {/* دکمه تغییر وضعیت فعال/غیرفعال */}
+                          <TouchableOpacity
+                            style={[
+                              styles.chip,
+                              { backgroundColor: editProjectIsActive ? '#34C759' : '#FF3B30', marginBottom: 10, alignSelf: 'flex-start' }
+                            ]}
+                            onPress={() => setEditProjectIsActive(!editProjectIsActive)}
+                          >
+                            <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>
+                              Status: {editProjectIsActive ? 'Active' : 'Inactive'}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <TouchableOpacity 
+                              style={[styles.addButton, { backgroundColor: '#34C759', flex: 1, padding: 10, marginTop: 0 }]} 
+                              onPress={() => handleUpdateProject(p.id)}
+                            >
+                              <Text style={styles.addButtonText}>Save Changes</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity 
+                              style={[styles.addButton, { backgroundColor: '#8E8E93', flex: 1, padding: 10, marginTop: 0 }]} 
+                              onPress={() => setEditingProjectId(null)}
+                            >
+                              <Text style={styles.addButtonText}>Cancel</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : (
+                        /* --- حالت نمایش معمولی پروژه --- */
+                        <View>
+                          <View style={styles.projectInfoRow}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={styles.projectName}>🔹 {p.name}</Text>
+                              {/* نمایش برچسب وضعیت */}
+                              <Text style={{ 
+                                fontSize: 10, 
+                                color: p.isActive ? '#34C759' : '#FF3B30', 
+                                fontWeight: 'bold',
+                                backgroundColor: p.isActive ? '#E8F8ED' : '#FDE8E8',
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 4
+                              }}>
+                                {p.isActive ? 'Active' : 'Inactive'}
+                              </Text>
+                            </View>
+
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <Text style={styles.projectTimeBadge}>
+                                ⏱️ {formatWorkTime(p.totalMinutes)}
+                              </Text>
+                              <TouchableOpacity 
+                                onPress={() => {
+                                  setEditingProjectId(p.id);
+                                  setEditProjectName(p.name);
+                                  setEditProjectDesc(p.description || '');
+                                  setEditProjectIsActive(p.isActive);
+                                }}
+                              >
+                                <Text style={{ fontSize: 13, color: '#007AFF', fontWeight: '600' }}>Edit</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                          {p.description ? <Text style={styles.projectDesc}>{p.description}</Text> : null}
+                        </View>
+                      )}
                     </View>
                   ))
                 )}
               </View>
             </View>
-          ))
-        )}
+          ))       
+ )}
       </ScrollView>
     </SafeAreaView>
   );

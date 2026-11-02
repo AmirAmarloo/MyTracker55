@@ -2,33 +2,54 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export interface Project {
+export interface ProjectItem {
   id: string;
   name: string;
   description?: string;
-  is_active?: boolean;
-  clientName?: string;
+  isActive: boolean; // 👈 نام درست فیلد
+  clientName: string;
 }
 
 interface ProjectState {
-  projects: Project[];
-  selectedProject: Project | null;
-  setProjects: (projects: Project[]) => void;
-  setSelectedProject: (project: Project | null) => void;
-  clearProjects: () => void;
+  projects: ProjectItem[];
+  setProjects: (projects: ProjectItem[]) => void;
+  addProject: (project: ProjectItem) => void;
+  updateProject: (id: string, name: string, description?: string, isActive?: boolean) => void;
+  deleteProject: (id: string) => void;
 }
 
 export const useProjectStore = create<ProjectState>()(
   persist(
     (set) => ({
       projects: [],
-      selectedProject: null,
-      setProjects: (projects) => set({ projects }),
-      setSelectedProject: (project) => set({ selectedProject: project }),
-      clearProjects: () => set({ projects: [], selectedProject: null }),
+      
+      setProjects: (projects: ProjectItem[]) => set({ projects }),
+
+      addProject: (project: ProjectItem) => 
+        set((state) => ({ projects: [project, ...state.projects] })),
+
+      // 👈 اضافه شدن تابع updateProject که باعث خطا شده بود
+      updateProject: (id: string, name: string, description?: string, isActive?: boolean) =>
+        set((state) => ({
+          projects: state.projects.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  name,
+                  description: description !== undefined ? description : p.description,
+                  isActive: isActive !== undefined ? isActive : p.isActive,
+                }
+              : p
+          ),
+        })),
+
+      deleteProject: (id: string) =>
+        set((state) => ({
+          projects: state.projects.filter((p) => p.id !== id),
+        })),
     }),
     {
-      name: 'project-storage',
+      name: 'projects-storage',
       storage: createJSONStorage(() => AsyncStorage),
     }
   )

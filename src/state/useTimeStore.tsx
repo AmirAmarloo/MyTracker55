@@ -5,6 +5,7 @@ import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 import { useProfileStore } from './useProfileStore';
 import { API_BASE_URL } from '../utils/config';
+import * as Notifications from 'expo-notifications';
 
 
 export interface BreakEntry {
@@ -26,6 +27,8 @@ export interface TimeEntry {
   totalBreakDuration?: number;
   synced: boolean;
   userId: string | null;
+  note?: string;
+  
 }
 
 interface TimeState {
@@ -38,7 +41,11 @@ interface TimeState {
   stopActiveEntry: () => Promise<void>;
   clearAllEntries: () => void;
   syncWithBackend: () => Promise<void>;
+  checkCompliance: () => void;
 }
+
+
+
 
 export const useTimeStore = create<TimeState>()(
   persist(
@@ -46,7 +53,21 @@ export const useTimeStore = create<TimeState>()(
       activeEntry: null,
       activeBreak: null,
       entries: [],
+      checkCompliance: () => {
+        const { activeEntry, activeBreak } = get();
+        if (!activeEntry || activeBreak) return;
 
+        // محاسبه زمان سپری شده به دقیقه
+        const elapsedMinutes = Math.round((Date.now() - activeEntry.startTime) / (1000 * 60));
+        const breakMins = activeEntry.totalBreakDuration || 0;
+
+        // اگر کار خالص از ۶ ساعت (۳۶۰ دقیقه) گذشت و استراحت کمتر از ۳۰ دقیقه بود
+        if (elapsedMinutes > 360 && breakMins < 30) {
+          sendArbZGWarningNotification(
+            "Sie haben die Grenze von 6 Stunden Arbeitszeit erreicht. Bitte erfassen Sie Ihre 30-minütige Pause."
+          );
+        }
+      },
       startEntry: (projectId: string, projectName: string, company: string) => {
         const newEntry: TimeEntry = {
           id: uuidv4(),
@@ -60,6 +81,7 @@ export const useTimeStore = create<TimeState>()(
           totalBreakDuration: 0,
           synced: false,
           userId: null,
+          note: '',
         };
         set({ activeEntry: newEntry, activeBreak: null });
       },
@@ -142,35 +164,65 @@ export const useTimeStore = create<TimeState>()(
       clearAllEntries: () => set({ entries: [], activeEntry: null, activeBreak: null }),
 
       syncWithBackend: async () => {
-        const { tenantSchema } = useProfileStore.getState();
+        const tenantSchema = useProfileStore.getState().tenantSchema;
+        const userId = useProfileStore.getState().userId; // دریافت شناسه کاربر جاری
         const unSyncedEntries = get().entries.filter((e) => !e.synced);
 
         if (unSyncedEntries.length === 0 || !tenantSchema) return;
 
         try {
-          const response = await fetch(API_BASE_URL + '/time-entries/sync', {
+          const payload = {
+            tenantSchema: tenantSchema,
+            userId: userId || 'unknown_user',
+            entries: unSyncedEntries.map((e) => ({
+              id: e.id, // ارسال UUID یکتا برای حفظ Idempotency
+              projectId: e.projectId,
+              projectName: e.projectName,
+              clientName: e.clientName || '',
+              startTime: e.startTime,
+              endTime: e.endTime || null,
+              duration: e.duration || 0,
+              note: e.note || '',
+            })),
+          };
+
+          console.log("Sending sync payload:", payload);
+
+          const response = await fetch(`${API_BASE_URL}/time-entries/sync-batch`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-              tenantSchema: tenantSchema,
-              entries: unSyncedEntries,
-            }),
+            body: JSON.stringify(payload),
           });
+
+          const data = await response.json();
+          console.log("Sync response from server:", data);
 
           if (response.ok) {
             set((state) => ({
-              entries: state.entries.map((entry) => ({
-                ...entry,
-                synced: true,
-              })),
+              entries: state.entries.map((entry) => {
+                // بررسی اینکه آیا این رکورد توسط سرور تضاد خورده است یا خیر
+                const hasConflict = data.conflicts?.some((c: any) => c.id === entry.id);
+                const wasUnSynced = unSyncedEntries.some((u) => u.id === entry.id);
+                console.log(`Entry ID: ${entry.id}, wasUnSynced: ${wasUnSynced}, hasConflict: ${hasConflict}`);
+                // اگر جزو رکوردهای ارسالی بود و تضادی نداشت، علامت synced را true کن
+                if (wasUnSynced && !hasConflict) {
+                  return { ...entry, synced: true };
+                }
+                return entry;
+              }),
             }));
+
+            if (data.conflicts && data.conflicts.length > 0) {
+              console.log('Sync conflicts detected and skipped:', data.conflicts);
+            }
           }
         } catch (error) {
           console.log('Background Sync Warning (Will retry later):', error);
         }
       },
+
     }),
     {
       name: 'time-entries-storage',
@@ -178,3 +230,26 @@ export const useTimeStore = create<TimeState>()(
     }
   )
 );
+
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+// تابعی برای ارسال هشدار قانونی ArbZG
+export async function sendArbZGWarningNotification(message: string) {
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: '⚠️ ArbZG Compliance Warning',
+      body: message,
+      sound: true,
+    },
+    trigger: null, // ارسال فوری
+  });
+}

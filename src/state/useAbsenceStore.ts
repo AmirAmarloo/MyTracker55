@@ -2,9 +2,6 @@ import { create } from 'zustand';
 import { useProfileStore } from './useProfileStore';
 import { API_BASE_URL } from '../utils/config';
 
-// آدرس IP جدید و درست لپ‌تاپ شما
-//const API_BASE_URL = 'http://172.20.10.12:8000'; 
-
 export interface AbsenceItem {
   id?: string;
   absenceType: 'urlaub' | 'krankheit';
@@ -12,6 +9,7 @@ export interface AbsenceItem {
   endDate: string;
   note?: string;
   isApproved?: boolean;
+  approvalStatus?: string; // 'approved', 'rejected', 'pending'
 }
 
 interface AbsenceState {
@@ -19,6 +17,7 @@ interface AbsenceState {
   isLoading: boolean;
   submitAbsence: (absence: AbsenceItem) => Promise<boolean>;
   fetchAbsences: () => Promise<void>;
+  updateApproval: (absenceId: string, status: string) => Promise<boolean>; // 👈 متد جدید برای تایید و رد
 }
 
 export const useAbsenceStore = create<AbsenceState>((set, get) => ({
@@ -68,5 +67,30 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
     } catch (e) {
       console.error('Fetch absences error:', e);
     }
+  },
+
+  updateApproval: async (absenceId, status) => {
+    const { tenantSchema } = useProfileStore.getState();
+    if (!tenantSchema) return false;
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/absences/approval`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSchema,
+          absenceId,
+          status, // 'approved' یا 'rejected'
+        }),
+      });
+
+      if (response.ok) {
+        await get().fetchAbsences(); // دریافت مجدد لیست پس از تغییر وضعیت
+        return true;
+      }
+    } catch (e) {
+      console.error('Update absence approval error:', e);
+    }
+    return false;
   },
 }));
