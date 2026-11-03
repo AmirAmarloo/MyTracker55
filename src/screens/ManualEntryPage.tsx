@@ -14,10 +14,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function ManualEntryPage() {
   const { tenantSchema, role, userId } = useProfileStore();
   const [refreshing, setRefreshing] = useState(false);
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  
   
   const [projects, setProjects] = useState<any[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
@@ -150,7 +153,7 @@ export default function ManualEntryPage() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>✍️ Manual Time Entry</Text>
+        <Text style={styles.title}>✍️ {t('manualEntry')}</Text>
       </View>
 
       <ScrollView 
@@ -159,7 +162,7 @@ export default function ManualEntryPage() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        <Text style={styles.label}>Select Project:</Text>
+        <Text style={styles.label}>{t('selectProject')}:</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
           {Array.isArray(projects) && projects.map((p) => (
             <TouchableOpacity
@@ -174,7 +177,7 @@ export default function ManualEntryPage() {
           ))}
         </ScrollView>
 
-        <Text style={styles.label}>Start Time:</Text>
+        <Text style={styles.label}>{t('startTime')}:</Text>
         <View style={styles.dateTimeRow}>
           <TouchableOpacity
             style={styles.pickerBtn}
@@ -191,7 +194,7 @@ export default function ManualEntryPage() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.label}>End Time:</Text>
+        <Text style={styles.label}>{t('endTime')}:</Text>
         <View style={styles.dateTimeRow}>
           <TouchableOpacity
             style={styles.pickerBtn}
@@ -209,11 +212,11 @@ export default function ManualEntryPage() {
         </View>
 
         {/* فیلد ثبت مدت زمان استراحت به دقیقه */}
-        <Text style={styles.label}>Break Duration (Minutes):</Text>
+        <Text style={styles.label}>{t('breakDurationMinutes')}:</Text>
         <TextInput
           style={styles.input}
           keyboardType="numeric"
-          placeholder="e.g. 30"
+          placeholder={t('eg15')}
           value={breakDuration}
           onChangeText={setBreakDuration}
         />
@@ -241,17 +244,17 @@ export default function ManualEntryPage() {
           />
         )}
 
-        <Text style={styles.label}>Note / Description:</Text>
+        <Text style={styles.label}>{t('noteDescription')}:</Text>
         <TextInput
           style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
           multiline
-          placeholder="What did you work on?"
+          placeholder={t('whatDidYouWorkOn')}
           value={note}
           onChangeText={setNote}
         />
 
         <TouchableOpacity style={styles.submitBtn} onPress={handleEmployeeSubmit}>
-          <Text style={styles.submitBtnText}>Submit for Approval</Text>
+          <Text style={styles.submitBtnText}>{t('submitforApproval')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

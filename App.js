@@ -1,14 +1,18 @@
+import React, { useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, StatusBar, Modal, FlatList } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'; // 👈 استفاده از Provider و Insets
 
 import { useProfileStore } from './src/state/useProfileStore';
 import { useProjectStore } from './src/state/useProjectStore'; 
+import { useLanguageStore } from './src/state/useLanguageStore';
 
 import ActivationScanScreen from './src/screens/ActivationScanScreen';
 import RegisterCompanyScreen from './src/screens/RegisterCompanyScreen';
-import LoginScreen from './src/screens/LoginScreen'; // 👈 اضافه کردن صفحه لاگین که ساختیم
+import LoginScreen from './src/screens/LoginScreen';
 import TimerPage from './src/screens/TimerPage'; 
 import DailyLogPage from './src/screens/DailyLogPage';
 import AdminReportsPage from './src/screens/AdminReportsPage';
@@ -58,21 +62,189 @@ function MainTabNavigator() {
   );
 }
 
+// 🌟 نوار بالای صفحه با استفاده از Insets برای جلوگیری از رفتن زیر ساعت گوشی
+function GlobalHeaderBar() {
+  const insets = useSafeAreaInsets(); // 👈 گرفتن ارتفاع دقیق فضای امن بالا
+  const { locale, setLocale } = useLanguageStore();
+  const [modalVisible, setModalVisible] = useState(false);
+
+  const languages = [
+    { code: 'de', label: '🇩🇪 Deutsch' },
+    { code: 'en', label: '🇬🇧 English' },
+  ];
+
+  const currentLangLabel = languages.find(l => l.code === locale)?.label || '🌐 Language';
+
+  return (
+    <View style={[styles.globalHeaderBar, { paddingTop: insets.top, height: 50 + insets.top }]}>
+      <Text style={styles.brandTitle}>⏱️ TimeTracker</Text>
+      
+      <TouchableOpacity 
+        style={styles.comboboxButton} 
+        onPress={() => setModalVisible(true)}
+      >
+        <Text style={styles.comboboxButtonText}>{currentLangLabel} ▼</Text>
+      </TouchableOpacity>
+
+      <Modal visible={modalVisible} transparent animationType="fade">
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setModalVisible(false)}
+        >
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Select Language / Sprache wählen</Text>
+            <FlatList
+              data={languages}
+              keyExtractor={(item) => item.code}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[styles.langOption, item.code === locale && styles.selectedLangOption]}
+                  onPress={() => {
+                    setLocale(item.code);
+                    setModalVisible(false);
+                  }}
+                >
+                  <Text style={[styles.langOptionText, item.code === locale && styles.selectedLangText]}>
+                    {item.label}
+                  </Text>
+                  {item.code === locale && <Text style={styles.checkmark}>✓</Text>}
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
 export default function App() {
   const profileStatus = useProfileStore((state) => state.profileStatus);
 
   return (
-    <NavigationContainer>
-      {profileStatus === 'active' ? (
-        <MainTabNavigator />
-      ) : (
-        <AuthStack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
-          {/* 👈 حالا صفحه اول لاگین است */}
-          <AuthStack.Screen name="Login" component={LoginScreen} />
-          <AuthStack.Screen name="RegisterCompany" component={RegisterCompanyScreen} />
-          <AuthStack.Screen name="ActivationScan" component={ActivationScanScreen} />
-        </AuthStack.Navigator>
-      )}
-    </NavigationContainer>
+    <SafeAreaProvider>
+      <View style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+        <NavigationContainer>
+          {profileStatus === 'active' ? (
+            <View style={styles.mainContainer}>
+              <GlobalHeaderBar />
+              <View style={{ flex: 1 }}>
+                <MainTabNavigator />
+              </View>
+            </View>
+          ) : (
+            <AuthStack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+              <AuthStack.Screen name="Login" component={LoginScreen} />
+              <AuthStack.Screen name="RegisterCompany" component={RegisterCompanyScreen} />
+              <AuthStack.Screen name="ActivationScan" component={ActivationScanScreen} />
+            </AuthStack.Navigator>
+          )}
+        </NavigationContainer>
+      </View>
+    </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  mainContainer: {
+    flex: 1,
+    backgroundColor: '#F2F2F7',
+  },
+  globalHeaderBar: {
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 8, // فاصله پایین هدر برای زیبایی
+    borderBottomWidth: 1,
+    borderBottomColor: '#C7C7CC',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 3,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
+  },
+  brandTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#1C1C1E',
+  },
+  comboboxButton: {
+    backgroundColor: '#F2F2F7',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#C7C7CC',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  comboboxButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1C1C1E',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    width: '80%',
+    padding: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  modalTitle: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    color: '#1C1C1E',
+    textAlign: 'center',
+  },
+  langOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E5EA',
+  },
+  selectedLangOption: {
+    backgroundColor: '#F0F8FF',
+    borderRadius: 8,
+  },
+  langOptionText: {
+    fontSize: 15,
+    color: '#3A3A3C',
+  },
+  selectedLangText: {
+    fontWeight: 'bold',
+    color: '#007AFF',
+  },
+  checkmark: {
+    color: '#007AFF',
+    fontWeight: 'bold',
+    fontSize: 16,
+  },
+});

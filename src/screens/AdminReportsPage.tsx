@@ -7,13 +7,15 @@ import { useTimeStore } from '../state/useTimeStore';
 import { useProfileStore } from '../state/useProfileStore';
 import { formatDurationHHMM } from '../helpers/timeFormatter';
 import { API_BASE_URL } from '../utils/config';
-import { useAbsenceStore } from '../state/useAbsenceStore';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function AdminReportsPage() {
   const entries = useTimeStore((state) => state.entries);
   const syncWithBackend = useTimeStore((state) => state.syncWithBackend);
   const clientName = useProfileStore((state) => state.clientName);
   const tenantSchema = useProfileStore((state) => state.tenantSchema);
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  
 
   const [isLoading, setIsLoading] = useState(false);
   const [dbReport, setDbReport] = useState<any>(null);
@@ -236,7 +238,7 @@ export default function AdminReportsPage() {
         {/* انتخابگر ماه و سال */}
         {/* انتخابگر ماه و سال با قابلیت انتخاب مستقیم */}
         <View style={styles.filterCard}>
-          <Text style={styles.filterLabel}>Report Period (Year {selectedYear}):</Text>
+          <Text style={styles.filterLabel}>{t('reportPeriodYear')} {selectedYear}):</Text>
           <View style={styles.periodSelector}>
             <TouchableOpacity
               style={styles.periodButton}
@@ -286,18 +288,18 @@ export default function AdminReportsPage() {
         {/* ردیف دو باکس آماری: Month Work Time (تایید شده) و Unapproved Work Time (تایید نشده) */}
         <View style={styles.statsRow}>
           <View style={[styles.summaryCard, { backgroundColor: '#34C759' }]}>
-            <Text style={styles.cardTitle}>Month Work Time (Approved)</Text>
+            <Text style={styles.cardTitle}>{t('monthWorkTime')} ({t('approved')})</Text>
             <Text style={styles.statValue}>{formatDurationHHMM(approvedMinutes)}</Text>
           </View>
 
           <View style={[styles.summaryCard, { backgroundColor: '#FF9500' }]}>
-            <Text style={styles.cardTitle}>Unapproved Time</Text>
+            <Text style={styles.cardTitle}>{t('monthWorkTime')} ({t('rejected')})</Text>
             <Text style={styles.statValue}>{formatDurationHHMM(unapprovedMinutes)}</Text>
           </View>
         </View>
 
         <View style={[styles.summaryCard, { backgroundColor: '#5856D6' }]}>
-            <Text style={styles.cardTitle}>Unofficial / Cash</Text>
+            <Text style={styles.cardTitle}>{t('unofficialTime')}</Text>
             <Text style={styles.statValue}>{formatDurationHHMM(unofficialMinutes)}</Text>
         </View>
 
@@ -306,7 +308,7 @@ export default function AdminReportsPage() {
         ) : (
           <View style={styles.dbInfoContainer}>
             <Text style={styles.dbInfoText}>
-              📁 Database Records: {dbReport?.totalEntriesCount || 0} entries, {dbReport?.absences?.length || 0} absences found.
+              📁 {t('databaseRecords')}: {dbReport?.totalEntriesCount || 0} {t('entries')}, {dbReport?.absences?.length || 0} {t('absencesfound')}.
             </Text>
           </View>
         )}
@@ -314,29 +316,29 @@ export default function AdminReportsPage() {
         {/* باکس کوچک‌تر و منتقل‌شده به پایین برای رکوردهای Unsync */}
         <View style={styles.unsyncContainer}>
           <View style={styles.unsyncHeaderRow}>
-            <Text style={styles.unsyncTitle}>Unsynced Local Entries</Text>
+            <Text style={styles.unsyncTitle}>{t('unsyncedLocalEntries')}</Text>
             <Text style={styles.unsyncBadgeCount}>{unSyncedCount} Pending</Text>
           </View>
           {unSyncedCount > 0 ? (
             <Text style={styles.unsyncSubtitle}>
-              You have {unSyncedCount} local time record(s) waiting to be synced.
+              {t('youhave')} {unSyncedCount} {t('localtimerecord')}
             </Text>
           ) : (
-            <Text style={styles.unsyncSubtitle}>All local entries are fully synchronized.</Text>
+            <Text style={styles.unsyncSubtitle}>{t('Alllocalentriesarefullysynchronized')}</Text>
           )}
         </View>
 
         <View style={styles.section}>
           <TouchableOpacity style={styles.syncButton} onPress={handleSync}>
-            <Text style={styles.syncButtonText}>☁️ Sync Entries to Database</Text>
+            <Text style={styles.syncButtonText}>☁️ {t('syncEntriestoDatabase')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.actionButton} onPress={handleExportCSV}>
-            <Text style={styles.actionButtonText}>📊 Export Monthly Audit Report (CSV)</Text>
+            <Text style={styles.actionButtonText}>📊 {t('exportMonthlyAuditReport')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.actionButton} onPress={handleExportDATEV}>
-            <Text style={styles.actionButtonText}>📁 Export DATEV Report (CSV)</Text>
+            <Text style={styles.actionButtonText}>📁 {t('exportDATEVReport')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -346,15 +348,15 @@ export default function AdminReportsPage() {
         <View style={styles.sectionHeaderContainer}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
-              <Text style={styles.sectionMainTitle}>📁 Client & Project Breakdown</Text>
-              <Text style={styles.sectionSubTitle}>Grouped by client with total hours</Text>
+              <Text style={styles.sectionMainTitle}>📁 {t('clientProjectBreakdown')}</Text>
+              <Text style={styles.sectionSubTitle}>{t('groupedclientwithtotalhours')}</Text>
             </View>
             <TouchableOpacity 
               style={[styles.toggleButton, showDetailed && styles.toggleButtonActive]} 
               onPress={() => setShowDetailed(!showDetailed)}
             >
               <Text style={[styles.toggleButtonText, showDetailed && styles.toggleButtonTextActive]}>
-                {showDetailed ? 'Hide Detailed' : 'Show Detailed'}
+                {showDetailed ? t('hideDetailed') : t('showDetailed')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -377,7 +379,7 @@ export default function AdminReportsPage() {
                   <Text style={styles.clientGroupTitle}>🏢 {group.clientName}</Text>
                   <View style={styles.clientTotalBadge}>
                     <Text style={styles.clientTotalBadgeText}>
-                      Total: {formatDurationHHMM(group.totalClientMinutes)}
+                      {t('total')}: {formatDurationHHMM(group.totalClientMinutes)}
                     </Text>
                   </View>
                 </View>
@@ -399,11 +401,11 @@ export default function AdminReportsPage() {
 
                       <View style={styles.cardBottomRow}>
                         <View style={styles.statMiniBox}>
-                          <Text style={styles.statMiniLabel}>Project Time</Text>
+                          <Text style={styles.statMiniLabel}>{t('projectTime')}</Text>
                           <Text style={styles.statMiniValue}>{formatDurationHHMM(pr.totalMinutes)}</Text>
                         </View>
                         <View style={styles.statMiniBox}>
-                          <Text style={styles.statMiniLabel}>Sessions</Text>
+                          <Text style={styles.statMiniLabel}>{t('Sessions')}</Text>
                           <Text style={styles.statMiniValue}>{pr.totalEntries} entries</Text>
                         </View>
                       </View>
@@ -574,7 +576,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingBottom: 4,
   },
-  sectionMainTitle: { fontSize: 16, fontWeight: '800', color: '#1C1C1E' },
+  sectionMainTitle: { fontSize: 15, fontWeight: '800', color: '#1C1C1E' },
   sectionSubTitle: { fontSize: 12, color: '#8E8E93', marginTop: 2 },
   
   emptyCardBox: {

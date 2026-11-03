@@ -19,9 +19,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAbsenceStore } from '../state/useAbsenceStore';
+import { useLanguageStore } from '../state/useLanguageStore';
+
 
 export default function AdminApprovalPage() {
   const { tenantSchema } = useProfileStore();
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
   
   const [pendingEntries, setPendingEntries] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -301,7 +304,7 @@ export default function AdminApprovalPage() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>🛡️ Admin Approval Panel</Text>
+        <Text style={styles.title}>🛡️ {t('adminApprovalPanel')}</Text>
       </View>
 
       {/* Manual Entry Modal for Admin */}
@@ -310,10 +313,10 @@ export default function AdminApprovalPage() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-              <Text style={styles.modalTitle}>Add Entry for Employee</Text>
+              <Text style={styles.modalTitle}>{t('manualEntryForEmployee')}</Text>
 
               {/* انتخاب کارمند */}
-              <Text style={styles.label}>Select Employee:</Text>
+              <Text style={styles.label}> {t('selectEmployee')}:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                 {users.map((u) => (
                   <TouchableOpacity
@@ -329,11 +332,11 @@ export default function AdminApprovalPage() {
               </ScrollView>
 
               {/* انتخاب پروژه */}
-              <Text style={styles.label}>Select Project:</Text>
+              <Text style={styles.label}> {t('selectProject')}:</Text>
               {!selectedUserId ? (
-                <Text style={styles.subLabelHint}>👉 Please select an employee first.</Text>
+                <Text style={styles.subLabelHint}>👉 {t('pleaseSelectAnEmployeeFirst')}</Text>
               ) : employeeAssignedProjects.length === 0 ? (
-                <Text style={styles.subLabelHint}>⚠️ No projects assigned to this employee.</Text>
+                <Text style={styles.subLabelHint}>⚠️ {t('Noprojectsassignedtothisemployee')}</Text>
               ) : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                   {employeeAssignedProjects.map((p) => (
@@ -351,7 +354,7 @@ export default function AdminApprovalPage() {
               )}
 
               {/* انتخاب زمان شروع */}
-              <Text style={styles.label}>Start Time:</Text>
+              <Text style={styles.label}> {t('startDate')}:</Text>
               <View style={styles.dateTimeRow}>
                 <TouchableOpacity
                   style={styles.pickerBtn}
@@ -368,7 +371,7 @@ export default function AdminApprovalPage() {
               </View>
 
               {/* انتخاب زمان پایان */}
-              <Text style={styles.label}>End Time:</Text>
+              <Text style={styles.label}> {t('endDate')}:</Text>
               <View style={styles.dateTimeRow}>
                 <TouchableOpacity
                   style={styles.pickerBtn}
@@ -396,7 +399,7 @@ export default function AdminApprovalPage() {
                 />
               )}
 
-              <Text style={styles.label}>Note / Reason:</Text>
+              <Text style={styles.label}> {t('note')}:</Text>
               <TextInput
                 style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
                 multiline
@@ -430,9 +433,9 @@ export default function AdminApprovalPage() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-              <Text style={styles.modalTitle}>Assign Projects to Employee</Text>
+              <Text style={styles.modalTitle}>{t('assignProjectstoEmployee')}</Text>
 
-              <Text style={styles.label}>Select Employee:</Text>
+              <Text style={styles.label}> {t('selectEmployee')}:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                 {users.map((u) => (
                   <TouchableOpacity
@@ -447,7 +450,7 @@ export default function AdminApprovalPage() {
                 ))}
               </ScrollView>
 
-              <Text style={styles.label}>Projects (Tap to toggle access):</Text>
+              <Text style={styles.label}> {t('projectsTaptoggleaccess')}:</Text>
               {projects.map((p) => {
                 const isAssigned = assignedProjectIds.includes(p.id);
                 return (
@@ -467,7 +470,7 @@ export default function AdminApprovalPage() {
                 style={[styles.modalBtn, { backgroundColor: '#8E8E93', marginTop: 20 }]}
                 onPress={() => setAssignModalVisible(false)}
               >
-                <Text style={styles.btnText}>Done / Close</Text>
+                <Text style={styles.btnText}>{t('doneClose')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -487,7 +490,7 @@ export default function AdminApprovalPage() {
             style={styles.manageProjectsBtn} 
             onPress={() => setAssignModalVisible(true)}
           >
-            <Text style={styles.manageProjectsBtnText}>⚙️ Manage User Projects</Text>
+            <Text style={styles.manageProjectsBtnText}>⚙️ {t('manageUserProjects')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity 
@@ -501,25 +504,25 @@ export default function AdminApprovalPage() {
               setModalVisible(true);
             }}
           >
-            <Text style={styles.manageProjectsBtnText}>➕ Manual Entry for Employee</Text>
+            <Text style={styles.manageProjectsBtnText}>➕ {t('manualEntryForEmployee')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* 1. بخش Pending Requests */}
-        <Text style={styles.sectionTitle}>Pending Requests ({pendingEntries.length})</Text>
+        <Text style={styles.sectionTitle}>{t('pendingRequests')} ({pendingEntries.length})</Text>
 
         {pendingEntries.length === 0 ? (
-          <Text style={styles.emptyText}>No pending entries found.</Text>
+          <Text style={styles.emptyText}>{t('noPendingEntries')}</Text>
         ) : (
           pendingEntries.map((item) => (
             <View key={item.id} style={styles.card}>
-              <Text style={styles.userName}>👤 Employee: {item.userName}</Text>
-              <Text style={styles.projectText}>📁 Project: {item.projectName}</Text>
+              <Text style={styles.userName}>👤 {t('selectEmployee')}: {item.userName}</Text>
+              <Text style={styles.projectText}>📁 {t('selectProject')}: {item.projectName}</Text>
               <Text style={styles.timeText}>
-                ⏰ Start: {new Date(item.startTime).toLocaleString()}
+                ⏰ {t('startDate')}: {new Date(item.startTime).toLocaleString()}
               </Text>
               <Text style={styles.timeText}>
-                ⏱ End: {new Date(item.endTime).toLocaleString()} ({item.duration} mins)
+                ⏱ {t('endDate')}: {new Date(item.endTime).toLocaleString()} ({item.duration} mins)
               </Text>
 
               <View style={styles.btnRow}>
@@ -527,14 +530,14 @@ export default function AdminApprovalPage() {
                   style={[styles.actionBtn, styles.approveBtn]}
                   onPress={() => handleAction(item.id, 'approved')}
                 >
-                  <Text style={styles.btnText}>Approve</Text>
+                  <Text style={styles.btnText}>{t('approve')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rejectBtn]}
                   onPress={() => handleAction(item.id, 'rejected')}
                 >
-                  <Text style={styles.btnText}>Reject</Text>
+                  <Text style={styles.btnText}>{t('reject')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -543,19 +546,19 @@ export default function AdminApprovalPage() {
 
         {/* 2. بخش Leave & Absence Approvals (با استایل کاملاً هماهنگ با کارت‌های بالا) */}
         <View style={{ marginTop: 25, marginBottom: 10 }}>
-          <Text style={styles.sectionTitle}>Leave & Absence Approvals</Text>
-          <Text style={{ fontSize: 12, color: '#8E8E93', marginBottom: 12 }}>Review and manage employee absence requests</Text>
+          <Text style={styles.sectionTitle}>{t('leaveAbsenceApprovals')}</Text>
+          <Text style={{ fontSize: 12, color: '#8E8E93', marginBottom: 12 }}>{t('reviewAndManageEmployeeAbsenceRequests')}</Text>
         </View>
 
         {isLoading ? (
           <ActivityIndicator size="large" color="#007AFF" style={{ marginVertical: 20 }} />
         ) : absences.length === 0 ? (
-          <Text style={styles.emptyText}>No pending absence requests found.</Text>
+          <Text style={styles.emptyText}>{t('noPendingEntries')}</Text>
         ) : (
           absences.map((abs, index) => (
             <View key={`absence-${abs.id || index}`} style={styles.card}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Text style={styles.userName}>🏖️ Type: {abs.absenceType?.toUpperCase()}</Text>
+                <Text style={styles.userName}>🏖️ {t('type')}: {abs.absenceType?.toUpperCase()}</Text>
                 <View style={[
                   styles.badge, 
                   { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: abs.approvalStatus === 'approved' ? '#E8F8ED' : abs.approvalStatus === 'rejected' ? '#FDE8E8' : '#FFF3CD' }
@@ -569,8 +572,8 @@ export default function AdminApprovalPage() {
                 </View>
               </View>
 
-              <Text style={styles.timeText}>📅 From: {abs.startDate} To: {abs.endDate}</Text>
-              {abs.note ? <Text style={styles.timeText}>📝 Note: {abs.note}</Text> : null}
+              <Text style={styles.timeText}>📅 {t('from')}: {abs.startDate} {t('to')}: {abs.endDate}</Text>
+              {abs.note ? <Text style={styles.timeText}>📝 {t('note')}: {abs.note}</Text> : null}
 
               {/* دکمه‌های تایید و رد کاملاً هم‌شکل با کارت‌های کارکرد */}
               <View style={styles.btnRow}>
@@ -578,14 +581,14 @@ export default function AdminApprovalPage() {
                   style={[styles.actionBtn, styles.approveBtn]} 
                   onPress={() => handleActionAbsence(abs.id, 'approved')}
                 >
-                  <Text style={styles.btnText}>Approve</Text>
+                  <Text style={styles.btnText}>{t('approve')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity 
                   style={[styles.actionBtn, styles.rejectBtn]} 
                   onPress={() => handleActionAbsence(abs.id, 'rejected')}
                 >
-                  <Text style={styles.btnText}>Reject</Text>
+                  <Text style={styles.btnText}>{t('reject')}</Text>
                 </TouchableOpacity>
               </View>
             </View>

@@ -6,6 +6,7 @@ import { useProjectStore } from '../state/useProjectStore';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { API_BASE_URL } from '../utils/config';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 const { width } = Dimensions.get('window');
 const SCAN_BOX_SIZE = width * 0.7;
@@ -26,6 +27,7 @@ export default function ActivationScanScreen() {
   const setActivationProfile = useProfileStore((state) => state.setActivationProfile);
   const setProjects = useProjectStore((state) => state.setProjects);
   const navigation = useNavigation<NavigationProp>();
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
 
   if (!permission) {
     return <View style={styles.container} />;
@@ -139,7 +141,7 @@ const handleBarCodeScanned = async (scanResult: any) => {
       />
 
       <View style={styles.overlay} pointerEvents="box-none">
-        <Text style={styles.scanText}>Scan Activation QR Code</Text>
+        <Text style={styles.scanText}>{t('scanActivationQRCode')}</Text>
         <View style={styles.scanBox} />
         {scanned && (
           <TouchableOpacity 
@@ -149,7 +151,7 @@ const handleBarCodeScanned = async (scanResult: any) => {
               setScanned(false);
             }}
           >
-            <Text style={styles.btnText}>Tap to Scan Again</Text>
+            <Text style={styles.btnText}>{t('tryAgain')}</Text>
           </TouchableOpacity>
         )}
       </View>

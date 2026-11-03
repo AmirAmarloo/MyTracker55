@@ -15,17 +15,22 @@ import { useProfileStore } from '../state/useProfileStore';
 import { useNavigation } from '@react-navigation/native';
 import { API_BASE_URL } from '../utils/config';
 import * as Notifications from 'expo-notifications';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function TimerPage() {
   const navigation = useNavigation<any>();
   const { activeEntry, activeBreak, startEntry, pauseEntry, resumeEntry, stopActiveEntry } = useTimeStore();
   const { clientName, tenantSchema, role, userId } = useProfileStore();
-
   const [availableProjects, setAvailableProjects] = useState<any[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
 
+  /* useEffect(() => {
+    loadLocale();
+  }, []);
+ */
   // بارگذاری پروژه‌ها بر اساس نقش کاربر
   useEffect(() => {
     if (tenantSchema) {
@@ -54,7 +59,6 @@ export default function TimerPage() {
   }, []);
 
 
-  // این کد را می‌توانید در فایل App.tsx یا کامپوننت اصلی خود قرار دهید
 useEffect(() => {
   // گوش دادن به کلیک کاربر روی نوتیفیکیشن
   const subscription = Notifications.addNotificationResponseReceivedListener(response => {
@@ -164,11 +168,10 @@ useEffect(() => {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.headerTitle}>{clientName || 'Time Tracker'}</Text>
-
+        <Text style={styles.headerTitle}>{clientName || t('TimeTracker')}</Text>
         {!activeEntry ? (
           <View style={styles.projectSection}>
-            <Text style={styles.sectionLabel}>Select Project:</Text>
+            <Text style={styles.sectionLabel}>{t('projects') || t('SelectaProject')}:</Text>
             <TouchableOpacity
               style={styles.comboboxButton}
               onPress={() => setIsPickerOpen(true)}
@@ -180,7 +183,7 @@ useEffect(() => {
           </View>
         ) : (
           <View style={styles.lockedProjectBadge}>
-            <Text style={styles.lockedProjectText}>🔒 Working on: {activeEntry.projectName}</Text>
+            <Text style={styles.lockedProjectText}>🔒 {t('working')} {activeEntry.projectName}</Text>
           </View>
         )}
 
@@ -193,7 +196,7 @@ useEffect(() => {
         )}
 
         <View style={styles.card}>
-          <Text style={styles.projectLabel}>Active Project</Text>
+          <Text style={styles.projectLabel}>t('activeProject')</Text>
           <Text style={styles.projectName}>
             {activeEntry ? activeEntry.projectName : currentProject.name}
           </Text>
@@ -207,22 +210,22 @@ useEffect(() => {
 
           {!activeEntry ? (
             <TouchableOpacity style={styles.startButton} onPress={handleStart}>
-              <Text style={styles.btnText}>▶ Start Work</Text>
+              <Text style={styles.btnText}>▶ {t('startWork')}</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.activeControls}>
               {activeBreak ? (
                 <TouchableOpacity style={styles.resumeButton} onPress={resumeEntry}>
-                  <Text style={styles.btnText}>▶ Resume Work</Text>
+                  <Text style={styles.btnText}>▶ {t('resumeWork')}</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity style={styles.pauseButton} onPress={pauseEntry}>
-                  <Text style={styles.btnText}>⏸ Pause (Break)</Text>
+                  <Text style={styles.btnText}>⏸ {t('breakTime')}</Text>
                 </TouchableOpacity>
               )}
 
               <TouchableOpacity style={styles.stopButton} onPress={handleStop}>
-                <Text style={styles.btnText}>⏹ Stop Work</Text>
+                <Text style={styles.btnText}>⏹ {t('stopWork')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -236,7 +239,7 @@ useEffect(() => {
           onPress={() => setIsPickerOpen(false)}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Select a Project</Text>
+            <Text style={styles.modalTitle}>{t('SelectaProject')}</Text>
             <FlatList
               data={availableProjects}
               keyExtractor={(item) => item.id}
@@ -349,4 +352,7 @@ const styles = StyleSheet.create({
   noticeText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   warningText: { color: '#B78103' },
   dangerText: { color: '#C62828' },
+  langButton: { backgroundColor: '#007AFF', padding: 14, borderRadius: 10, alignItems: 'center' },
+  langButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+  title: { fontSize: 18, fontWeight: 'bold', marginBottom: 15 },
 });

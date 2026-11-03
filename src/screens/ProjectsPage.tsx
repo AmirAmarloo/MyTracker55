@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
 import { useProjectStore } from '../state/useProjectStore';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 interface Project {
   id: string;
@@ -34,6 +35,8 @@ interface Client {
 
 export default function ProjectsPage() {
   const role = useProfileStore((state) => state.role);
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  
 
   // 🛡️ اگر کاربر ادمین نبود، اجازه ورود به مدیریت پروژه‌ها را نده
   if (role !== 'admin') {
@@ -78,14 +81,14 @@ export default function ProjectsPage() {
           const data = await response.json();
           const fetchedClients: Client[] = data.clients || [];
           setClients(fetchedClients);
-
+          const clientsList = Array.isArray(fetchedClients) ? fetchedClients : [];
           // 🌟 استخراج تمام پروژه‌ها از داخل مشتریان و آپدیت کردن استور سراسری
-          const allProjects = fetchedClients.flatMap(client => 
-            client.projects.map(p => ({
+          const allProjects = clientsList.flatMap(client => 
+            (client.projects || []).map(p => ({
               id: p.id,
               name: p.name,
               description: p.description,
-              is_active: p.isActive,
+              isActive: p.isActive,
               clientName: client.name,
             }))
           );
@@ -214,7 +217,7 @@ export default function ProjectsPage() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.headerTitle}>Clients & Projects Management</Text>
+        <Text style={styles.headerTitle}> t('clientsProjectsManagement') </Text>
         <Text style={styles.subtitle}>Organize enterprise clients, tax details, and projects</Text>
 
         {/* فرم ایجاد مشتری جدید */}

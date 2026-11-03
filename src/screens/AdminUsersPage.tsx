@@ -14,12 +14,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function AdminUsersPage() {
   const { tenantSchema } = useProfileStore();
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  
 
   // استیت‌های مودال و فرم ثبت‌نام/تولید توکن
   const [modalVisible, setModalVisible] = useState(false);
@@ -139,9 +142,9 @@ export default function AdminUsersPage() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>👥 User & Role Management</Text>
+        <Text style={styles.title}>👥 {t('tenantEmployeesAdmins')}</Text>
         <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
-          <Text style={styles.addBtnText}>+ Add Employee</Text>
+          <Text style={styles.addBtnText}>+ {t('addEmployee')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -149,7 +152,7 @@ export default function AdminUsersPage() {
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search by name or email..."
+          placeholder={t('searchByNameOrEmail')}
           placeholderTextColor="#8E8E93"
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -162,10 +165,10 @@ export default function AdminUsersPage() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={styles.sectionTitle}>Tenant Employees & Admins ({filteredUsers.length})</Text>
+          <Text style={styles.sectionTitle}>{t('tenantEmployeesAdmins')} ({filteredUsers.length})</Text>
 
           {filteredUsers.length === 0 ? (
-            <Text style={styles.emptyText}>No users found matching your search.</Text>
+            <Text style={styles.emptyText}>{t('usersFoundMatchingYourSearch')}</Text>
           ) : (
             filteredUsers.map((u) => (
               <TouchableOpacity 
@@ -184,10 +187,10 @@ export default function AdminUsersPage() {
                     {u.role.toUpperCase()}
                   </Text>
                 </View>
-                <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
+                <Text style={styles.userEmail}>✉️ {u.email || t('registeredviaToken')}</Text>
                 
                 <Text style={[styles.reportStatusText, { color: (u.includeInReports !== false) ? '#34C759' : '#FF9500' }]}>
-                  {(u.includeInReports !== false) ? '📊 Included in Official Reports' : '🔕 Excluded from Reports'}
+                  {(u.includeInReports !== false) ? t('includedInOfficialReports') : t('excludedFromReports')}
                 </Text>
               </TouchableOpacity>
             ))
@@ -199,9 +202,9 @@ export default function AdminUsersPage() {
       <Modal visible={modalVisible} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Generate Employee Token</Text>
+            <Text style={styles.modalTitle}>{t('generateEmployeeToken')}</Text>
 
-            <Text style={styles.label}>Full Name:</Text>
+            <Text style={styles.label}>{t('fullName')}:</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. John Doe"
@@ -209,14 +212,14 @@ export default function AdminUsersPage() {
               onChangeText={setFullName}
             />
 
-            <Text style={styles.label}>Role:</Text>
+            <Text style={styles.label}>{t('type')}:</Text>
             <View style={styles.roleToggleRow}>
               <TouchableOpacity
                 style={[styles.roleOption, role === 'employee' && styles.selectedRole]}
                 onPress={() => setRole('employee')}
               >
                 <Text style={[styles.roleOptionText, role === 'employee' && styles.selectedRoleText]}>
-                  Employee
+                  EMPLOYEE
                 </Text>
               </TouchableOpacity>
 
@@ -225,7 +228,7 @@ export default function AdminUsersPage() {
                 onPress={() => setRole('admin')}
               >
                 <Text style={[styles.roleOptionText, role === 'admin' && styles.selectedRoleText]}>
-                  Admin
+                  ADMIN
                 </Text>
               </TouchableOpacity>
             </View>
@@ -234,14 +237,14 @@ export default function AdminUsersPage() {
                 style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.btnText}>Cancel</Text>
+                <Text style={styles.btnText}>{t('cancel')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
                 onPress={handleGenerateToken}
               >
-                <Text style={styles.btnText}>Generate Token</Text>
+                <Text style={styles.btnText}>{t('generateToken')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -253,9 +256,9 @@ export default function AdminUsersPage() {
       <Modal visible={tokenModalVisible} animationType="fade" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>🎉 Token Generated Successfully</Text>
-            <Text style={styles.label}>Give this activation token to the employee:</Text>
-            
+            <Text style={styles.modalTitle}>🎉 {t('tokenGeneratedSuccessfully')}</Text>
+            <Text style={styles.label}>{t('giveactivationtokenemployee')}</Text>
+
             <View style={[styles.input, { backgroundColor: '#E5E5EA', justifyContent: 'center', marginVertical: 10, paddingVertical: 12 }]}>
               <Text style={{ fontWeight: 'bold', color: '#007AFF', textAlign: 'center', fontSize: 16 }}>
                 {generatedToken || '---'}
@@ -282,14 +285,14 @@ export default function AdminUsersPage() {
       <Modal visible={editModalVisible} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Edit User Settings</Text>
+            <Text style={styles.modalTitle}>{t('editUserSettings')}</Text>
             {selectedUser && (
               <>
-                <Text style={styles.label}>Name: {selectedUser.displayName || selectedUser.fullName}</Text>
-                <Text style={styles.label}>Email: {selectedUser.email || 'Registered via Token'}</Text>
+                <Text style={styles.label}>{t('name')}: {selectedUser.displayName || selectedUser.fullName}</Text>
+                <Text style={styles.label}>{t('Email')}: {selectedUser.email || 'Registered via Token'}</Text>
                 
                 <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>Include in Official Reports:</Text>
+                  <Text style={styles.switchLabel}>{t('includeInOfficialReports')}:</Text>
                   <Switch
                     value={includeInReports}
                     onValueChange={setIncludeInReports}
@@ -302,14 +305,14 @@ export default function AdminUsersPage() {
                     style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
                     onPress={() => setEditModalVisible(false)}
                   >
-                    <Text style={styles.btnText}>Cancel</Text>
+                    <Text style={styles.btnText}>{t('cancel')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
                     onPress={handleSaveUserReportStatus}
                   >
-                    <Text style={styles.btnText}>Save</Text>
+                    <Text style={styles.btnText}>{t('save')}</Text>
                   </TouchableOpacity>
                 </View>
               </>

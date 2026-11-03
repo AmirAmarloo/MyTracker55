@@ -3,12 +3,14 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator 
 import { useProfileStore } from '../state/useProfileStore'; //
 import axios from 'axios';
 import { API_BASE_URL } from '../utils/config';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function LoginScreen({ navigation }: { navigation: any }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
 
   // استفاده از متد موجود در استور شما برای ذخیره اطلاعات پس از لاگین موفق
   const setTenantSchema = useProfileStore((state) => state.setTenantSchema);
@@ -75,7 +77,7 @@ export default function LoginScreen({ navigation }: { navigation: any }) {
         {loading ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.buttonText}>Login</Text>
+          <Text style={styles.buttonText}>{t('login')}</Text>
         )}
       </TouchableOpacity>
     </View>

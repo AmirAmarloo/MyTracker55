@@ -6,8 +6,9 @@ export interface ProjectItem {
   id: string;
   name: string;
   description?: string;
-  isActive: boolean; // 👈 نام درست فیلد
+  isActive: boolean; 
   clientName: string;
+  clearProjects?: () => void;
 }
 
 interface ProjectState {
@@ -24,6 +25,7 @@ export const useProjectStore = create<ProjectState>()(
       projects: [],
       
       setProjects: (projects: ProjectItem[]) => set({ projects }),
+      clearProjects: () => set({ projects: [] }),
 
       addProject: (project: ProjectItem) => 
         set((state) => ({ projects: [project, ...state.projects] })),

@@ -20,15 +20,17 @@ import { useProjectStore } from '../state/useProjectStore';
 import { useAbsenceStore } from '../state/useAbsenceStore';
 import { formatDurationHHMM } from '../helpers/timeFormatter';
 import { TimeEntry } from '../state/useTimeStore';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 export default function DailyLogPage() {
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
   const entries = useTimeStore((state) => state.entries) || [];
   const clearProfile = useProfileStore((state) => state.clearProfile);
-  const clearProjects = useProjectStore((state) => state.clearProjects);
+  //const clearProjects = useProjectStore((state) => state.clearProjects);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
   const { absences, fetchAbsences, submitAbsence } = useAbsenceStore();
@@ -86,7 +88,7 @@ export default function DailyLogPage() {
           style: 'destructive',
           onPress: () => {
             clearProfile();
-            clearProjects();
+            //clearProjects();
             useTimeStore.setState({ entries: [], activeEntry: null });
           },
         },
@@ -168,7 +170,7 @@ export default function DailyLogPage() {
             style={styles.absenceBtn}
             onPress={() => setIsAbsenceModalOpen(true)}
           >
-            <Text style={styles.absenceBtnText}>+ Request Absence / Sick Leave</Text>
+            <Text style={styles.absenceBtnText}>+ {t('requestAbsenceSickLeave')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -183,17 +185,17 @@ export default function DailyLogPage() {
           >
             <Text style={styles.absenceBannerText}>
               {currentDayAbsence.absenceType === 'urlaub'
-                ? '🌴 Holiday / Vacation (Urlaub)'
-                : '🩺 Sick Leave (Krankheit)'}
+                ? '🌴 Holiday / Vacation'
+                : '🩺 Sick Leave'}
             </Text>
             {currentDayAbsence.note ? (
-              <Text style={styles.absenceNoteText}>Note: {currentDayAbsence.note}</Text>
+              <Text style={styles.absenceNoteText}>{t('note')}: {currentDayAbsence.note}</Text>
             ) : null}
           </View>
         )}
 
         <View style={styles.summaryContainer}>
-          <Text style={styles.summaryTitle}>Daily Summary</Text>
+          <Text style={styles.summaryTitle}>{t('dailySummary')}</Text>
 
           {Object.entries(groupedByCompany).map(([company, projects]: [string, any]) => (
             <View key={company} style={{ marginBottom: 10 }}>
@@ -211,17 +213,17 @@ export default function DailyLogPage() {
           <View style={styles.totalDivider} />
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Today:</Text>
+            <Text style={styles.totalLabel}>{t('today')}:</Text>
             <Text style={styles.totalValue}>{formatDurationHHMM(totalDayMinutes)}</Text>
           </View>
 
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
-              <Text style={styles.statLabel}>This Week</Text>
+              <Text style={styles.statLabel}>{t('thisWeek')}</Text>
               <Text style={styles.statValue}>{formatDurationHHMM(weeklyMinutes)}</Text>
             </View>
             <View style={styles.statBox}>
-              <Text style={styles.statLabel}>This Month</Text>
+              <Text style={styles.statLabel}>{t('thisMonth')}</Text>
               <Text style={styles.statValue}>{formatDurationHHMM(monthlyMinutes)}</Text>
             </View>
           </View>
@@ -234,7 +236,7 @@ export default function DailyLogPage() {
             }}
           >
             <Text style={styles.toggleButtonText}>
-              {showDetails ? '▲ Hide Details' : '▼ Show Detailed Logs'}
+              {showDetails ? t('aHideDetails') : t('aShowDetailedLogs')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -254,7 +256,7 @@ export default function DailyLogPage() {
                           numberOfLines={1}
                           ellipsizeMode="tail"
                         >
-                          {item.clientName || 'No Client'}
+                          {item.clientName || t('noClient')}
                         </Text>
                       </View>
                       <Text style={styles.projectNameText} numberOfLines={1}>
@@ -275,7 +277,7 @@ export default function DailyLogPage() {
                         : '--:--'}
                     </Text>
                   </View>
-                  <Text style={styles.durationText}>{formatDurationHHMM(item.duration)}</Text>
+                  <Text style={styles.durationText}>{formatDurationHHMM(item?.duration || 0)}</Text>
                 </View>
               )}
               ListEmptyComponent={<Text style={styles.emptyText}>Keine Einträge.</Text>}
@@ -284,7 +286,7 @@ export default function DailyLogPage() {
                   style={[styles.logoutBtn, { marginTop: 30, marginBottom: 50 }]}
                   onPress={handleLogoutPress}
                 >
-                  <Text style={styles.logoutText}>Reset Profile (Logout)</Text>
+                  <Text style={styles.logoutText}>{t('resetProfileLogout')}</Text>
                 </TouchableOpacity>
               }
               contentContainerStyle={{ paddingHorizontal: 15 }}
@@ -292,7 +294,7 @@ export default function DailyLogPage() {
           ) : (
             <View style={{ padding: 20 }}>
               <TouchableOpacity style={styles.logoutBtn} onPress={handleLogoutPress}>
-                <Text style={styles.logoutText}>Reset Profile (Logout)</Text>
+                <Text style={styles.logoutText}>{t('resetProfileLogout')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -303,7 +305,7 @@ export default function DailyLogPage() {
       <Modal visible={isAbsenceModalOpen} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Request Absence / Sick Leave</Text>
+            <Text style={styles.modalTitle}>{t('requestAbsenceSickLeave')}</Text>
 
             <View style={styles.typeSelector}>
               <TouchableOpacity
@@ -337,7 +339,7 @@ export default function DailyLogPage() {
 
             {/* تاریخ شروع با استایل کامپکت iOS */}
             <View style={styles.dateRow}>
-              <Text style={styles.inputLabel}>Start Date:</Text>
+              <Text style={styles.inputLabel}>{t('startDate')}:</Text>
               <DateTimePicker
                 value={startDateObj}
                 mode="date"
@@ -351,7 +353,7 @@ export default function DailyLogPage() {
 
             {/* تاریخ پایان با استایل کامپکت iOS */}
             <View style={styles.dateRow}>
-              <Text style={styles.inputLabel}>End Date:</Text>
+              <Text style={styles.inputLabel}>{t('endDate')}:</Text>
               <DateTimePicker
                 value={endDateObj}
                 mode="date"
@@ -363,10 +365,10 @@ export default function DailyLogPage() {
               />
             </View>
 
-            <Text style={styles.inputLabel}>Note (Optional):</Text>
+            <Text style={styles.inputLabel}>{t('noteOptional')}:</Text>
             <TextInput
               style={styles.input}
-              placeholder="Reason or notes..."
+              placeholder={t('reasonOrNotes')}
               placeholderTextColor="#999"
               value={absenceNote}
               onChangeText={setAbsenceNote}
@@ -377,11 +379,11 @@ export default function DailyLogPage() {
                 style={styles.cancelButton}
                 onPress={() => setIsAbsenceModalOpen(false)}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>{t('cancel')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.submitButton} onPress={handleAbsenceSubmit}>
-                <Text style={styles.submitButtonText}>Submit</Text>
+                <Text style={styles.submitButtonText}>{t('submit')}</Text>
               </TouchableOpacity>
             </View>
           </View>
