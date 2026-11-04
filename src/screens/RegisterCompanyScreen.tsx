@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
+import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function RegisterCompanyScreen({ navigation }: { navigation: any }) {
   const { setTenantSchema } = useProfileStore(); 
@@ -21,6 +22,8 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  
 
   const handleRegister = async () => {
     if (!companyName.trim() || !adminName.trim() || !adminEmail.trim()) {
@@ -75,12 +78,12 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
       >
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.headerContainer}>
-            <Text style={styles.title}>🏢 Register New Company</Text>
-            <Text style={styles.subtitle}>Set up your company workspace and admin account</Text>
+            <Text style={styles.title}>🏢 {t('registerNewCompany')}</Text>
+            <Text style={styles.subtitle}>{t('setCompanyAdminAccount')}</Text>
           </View>
 
           <View style={styles.formContainer}>
-            <Text style={styles.label}>Company Name:</Text>
+            <Text style={styles.label}>{t('companyName')}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Acme GmbH"
@@ -88,7 +91,7 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
               onChangeText={setCompanyName}
             />
 
-            <Text style={styles.label}>Admin Full Name:</Text>
+            <Text style={styles.label}>{t('adminFullName')}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Jane Doe"
@@ -96,7 +99,7 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
               onChangeText={setAdminName}
             />
 
-            <Text style={styles.label}>Admin Email Address:</Text>
+            <Text style={styles.label}>{t('adminEmailAddress')}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. admin@acme.de"
@@ -114,7 +117,7 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitBtnText}>Register & Initialize</Text>
+                <Text style={styles.submitBtnText}>{t('registerInitialize')}</Text>
               )}
             </TouchableOpacity>
           </View>

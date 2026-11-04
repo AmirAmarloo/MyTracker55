@@ -34,6 +34,7 @@ export const translations = {
     saveChanges: 'Save Changes',
     edit: 'Edit',
     
+    
     // Work & Timer
     startWork: 'Start Work',
     stopWork: 'Stop Work',
@@ -164,6 +165,14 @@ export const translations = {
     noClientsFound: 'No clients found in database.',
     noProjectsAddedYet: 'No projects added yet.',
 
+    //Register Company
+    registerNewCompany: 'Register New Company',
+    setCompanyAdminAccount: 'Set up your company workspace and admin account',
+    companyName: 'Company Name:',
+    egAcmeGmbH: 'e.g. Acme GmbH',
+    adminFullName: 'Admin Full Name:',
+    adminEmailAddress: 'Admin Email Address:',
+    registerInitialize: 'Register & Initialize',
 
     // Alerts & Messages
     success: 'Success',
@@ -192,7 +201,7 @@ export const translations = {
     manualEntry: 'Manuelle Erfassung',
     adminPanel: 'Admin-Bereich',
     projects: 'Projekte',
-    approvals: 'Genehmigungen',
+    approvalcs: 'Genehmigungen',
     users: 'Benutzer',
     profile: 'Profil',
     language: 'Sprache',
@@ -332,7 +341,7 @@ export const translations = {
     organizeTaxDetails: 'Organisieren Sie Unternehmenskunden, Steuerinformationen und Projekte:',
     addNewClient: 'Neuen Kunden hinzufügen',
     clientName: 'Kunde / Firmenname *',
-    emailAddress: '-Mail-Adresse',
+    emailAddress: 'Mail-Adresse',
     phoneNumber: 'Telefonnummer',
     pTaxID: 'Steuernummer (USt-IdNr)',
     taxID: 'Steuernummer',
@@ -348,6 +357,14 @@ export const translations = {
     noClientsFound: 'Keine Klienten in der Datenbank gefunden.',
     noProjectsAddedYet: 'Noch keine Projekte hinzugefügt.',
 
+    //Register Company
+    registerNewCompany: 'Register New Company',
+    setCompanyAdminAccount: 'Set up your company workspace and admin account',
+    companyName: 'Company Name:',
+    egAcmeGmbH: 'e.g. Acme GmbH',
+    adminFullName: 'Admin Full Name:',
+    adminEmailAddress: 'Admin Email Address:',
+    registerInitialize: 'Register & Initialize',
 
     // Alerts & Messages
     success: 'Erfolg',

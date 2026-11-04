@@ -37,6 +37,46 @@ export default function ProjectsPage() {
   const role = useProfileStore((state) => state.role);
   const { t, locale, setLocale, loadLocale } = useLanguageStore();
   
+  // States for Editing Client
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [editClientName, setEditClientName] = useState('');
+  const [editClientEmail, setEditClientEmail] = useState('');
+  const [editClientPhone, setEditClientPhone] = useState('');
+  const [editClientAddress, setEditClientAddress] = useState('');
+  const [editClientTaxId, setEditClientTaxId] = useState('');
+
+
+  const handleUpdateClient = async (clientId: string) => {
+  if (!editClientName.trim()) {
+    Alert.alert('Error', 'Client name cannot be empty.');
+    return;
+  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/clients/update`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tenantSchema,
+        clientId,
+        name: editClientName.trim(),
+        email: editClientEmail.trim() || null,
+        phone: editClientPhone.trim() || null,
+        address: editClientAddress.trim() || null,
+        taxId: editClientTaxId.trim() || null,
+      }),
+    });
+
+    if (response.ok) {
+      Alert.alert('Success', 'Client updated successfully!');
+      setEditingClientId(null);
+      fetchData(); // دریافت مجدد لیست‌ها
+    } else {
+      Alert.alert('Error', 'Failed to update client.');
+    }
+  } catch (error: any) {
+    Alert.alert('Error', error.message || 'Network request failed.');
+  }
+};
 
   // 🛡️ اگر کاربر ادمین نبود، اجازه ورود به مدیریت پروژه‌ها را نده
   if (role !== 'admin') {
@@ -217,22 +257,22 @@ export default function ProjectsPage() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.headerTitle}> t('clientsProjectsManagement') </Text>
-        <Text style={styles.subtitle}>Organize enterprise clients, tax details, and projects</Text>
+        <Text style={styles.headerTitle}> {t('clientsProjectsManagement')} </Text>
+        <Text style={styles.subtitle}>{t('organizeTaxDetails')}</Text>
 
         {/* فرم ایجاد مشتری جدید */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>🏢 Add New Client</Text>
+          <Text style={styles.cardTitle}>🏢 {t('addNewClient')}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Client / Company Name *"
+            placeholder={t('clientName')}
             placeholderTextColor="#8E8E93"
             value={clientName}
             onChangeText={setClientName}
           />
           <TextInput
             style={styles.input}
-            placeholder="Email Address"
+            placeholder={t('emailAddress')}
             placeholderTextColor="#8E8E93"
             value={clientEmail}
             onChangeText={setClientEmail}
@@ -240,7 +280,7 @@ export default function ProjectsPage() {
           />
           <TextInput
             style={styles.input}
-            placeholder="Phone Number"
+            placeholder={t('phoneNumber')}
             placeholderTextColor="#8E8E93"
             value={clientPhone}
             onChangeText={setClientPhone}
@@ -248,28 +288,28 @@ export default function ProjectsPage() {
           />
           <TextInput
             style={styles.input}
-            placeholder="Tax ID (USt-IdNr)"
+            placeholder={t('pTaxID')}
             placeholderTextColor="#8E8E93"
             value={clientTaxId}
             onChangeText={setClientTaxId}
           />
           <TextInput
             style={styles.input}
-            placeholder="Address (Street, City, Postal Code)"
+            placeholder={t('pAddress')}
             placeholderTextColor="#8E8E93"
             value={clientAddress}
             onChangeText={setClientAddress}
           />
           <TouchableOpacity style={styles.addButton} onPress={handleCreateClient}>
-            <Text style={styles.addButtonText}>+ Save Client</Text>
+            <Text style={styles.addButtonText}>+ {t('saveClient')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* فرم ایجاد پروژه جدید */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>📁 Add Project to Client</Text>
+          <Text style={styles.cardTitle}>📁 {t('addProjectToClient')}</Text>
           
-          <Text style={styles.label}>Select Client:</Text>
+          <Text style={styles.label}>{t('selectClient')}:</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
             {clients.map((c) => (
               <TouchableOpacity
@@ -294,42 +334,42 @@ export default function ProjectsPage() {
 
           <TextInput
             style={styles.input}
-            placeholder="Project Name *"
+            placeholder={t('projectName')}
             placeholderTextColor="#8E8E93"
             value={projectName}
             onChangeText={setProjectName}
           />
           <TextInput
             style={styles.input}
-            placeholder="Description (Optional)"
+            placeholder={t('descriptionOptional')}
             placeholderTextColor="#8E8E93"
             value={projectDescription}
             onChangeText={setProjectDescription}
           />
           <TouchableOpacity style={[styles.addButton, { backgroundColor: '#34C759' }]} onPress={handleCreateProject}>
-            <Text style={styles.addButtonText}>+ Save Project</Text>
+            <Text style={styles.addButtonText}>+ {t('saveProject')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* لیست مشتریان و پروژه‌های ثبت‌شده */}
-        <Text style={styles.sectionTitle}>Registered Clients & Projects</Text>
+        <Text style={styles.sectionTitle}>{t('registeredClientsPojects')}</Text>
 
         {isLoading ? (
           <ActivityIndicator size="large" color="#007AFF" style={{ marginTop: 20 }} />
         ) : clients.length === 0 ? (
-          <Text style={styles.emptyText}>No clients found in database.</Text>
+          <Text style={styles.emptyText}>{t('noClientsFound')}</Text>
         ) : (
           clients.map((c: Client) => (
             <View key={c.id} style={styles.clientCard}>
               <Text style={styles.clientNameHeader}>🏢 {c.name}</Text>
-              {c.taxId ? <Text style={styles.clientDetail}>Tax ID: {c.taxId}</Text> : null}
-              {c.email ? <Text style={styles.clientDetail}>Email: {c.email}</Text> : null}
-              {c.address ? <Text style={styles.clientDetail}>Address: {c.address}</Text> : null}
+              {c.taxId ? <Text style={styles.clientDetail}>{t('taxID')}: {c.taxId}</Text> : null}
+              {c.email ? <Text style={styles.clientDetail}>{t('Email')}: {c.email}</Text> : null}
+              {c.address ? <Text style={styles.clientDetail}>{t('address')}: {c.address}</Text> : null}
 
               <View style={styles.projectsContainer}>
-                <Text style={styles.projectsHeader}>Projects:</Text>
+                <Text style={styles.projectsHeader}>{t('projects')}:</Text>
                 {c.projects.length === 0 ? (
-                  <Text style={styles.noProjectsText}>No projects added yet.</Text>
+                  <Text style={styles.noProjectsText}>{t('noProjectsAddedYet')}</Text>
                 ) : (
                   c.projects.map((p: Project) => (
                     <View key={p.id} style={styles.projectRow}>
@@ -411,7 +451,7 @@ export default function ProjectsPage() {
                                   setEditProjectIsActive(p.isActive);
                                 }}
                               >
-                                <Text style={{ fontSize: 13, color: '#007AFF', fontWeight: '600' }}>Edit</Text>
+                                <Text style={{ fontSize: 13, color: '#007AFF', fontWeight: '600' }}>{t('edit')}</Text>
                               </TouchableOpacity>
                             </View>
                           </View>
