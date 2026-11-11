@@ -20,7 +20,7 @@ interface Project {
   name: string;
   description?: string;
   isActive: boolean;
-  totalMinutes?: number; // اضافه شده برای دریافت مجموع کارکرد
+  totalMinutes?: number;
 }
 
 interface Client {
@@ -35,49 +35,8 @@ interface Client {
 
 export default function ProjectsPage() {
   const role = useProfileStore((state) => state.role);
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  const { t } = useLanguageStore();
   
-  // States for Editing Client
-  const [editingClientId, setEditingClientId] = useState<string | null>(null);
-  const [editClientName, setEditClientName] = useState('');
-  const [editClientEmail, setEditClientEmail] = useState('');
-  const [editClientPhone, setEditClientPhone] = useState('');
-  const [editClientAddress, setEditClientAddress] = useState('');
-  const [editClientTaxId, setEditClientTaxId] = useState('');
-
-
-  const handleUpdateClient = async (clientId: string) => {
-  if (!editClientName.trim()) {
-    Alert.alert('Error', 'Client name cannot be empty.');
-    return;
-  }
-  try {
-    const response = await fetch(`${API_BASE_URL}/clients/update`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tenantSchema,
-        clientId,
-        name: editClientName.trim(),
-        email: editClientEmail.trim() || null,
-        phone: editClientPhone.trim() || null,
-        address: editClientAddress.trim() || null,
-        taxId: editClientTaxId.trim() || null,
-      }),
-    });
-
-    if (response.ok) {
-      Alert.alert('Success', 'Client updated successfully!');
-      setEditingClientId(null);
-      fetchData(); // دریافت مجدد لیست‌ها
-    } else {
-      Alert.alert('Error', 'Failed to update client.');
-    }
-  } catch (error: any) {
-    Alert.alert('Error', error.message || 'Network request failed.');
-  }
-};
-
   // 🛡️ اگر کاربر ادمین نبود، اجازه ورود به مدیریت پروژه‌ها را نده
   if (role !== 'admin') {
     return (
@@ -89,6 +48,7 @@ export default function ProjectsPage() {
       </View>
     );
   }
+
   const { tenantSchema } = useProfileStore();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [clients, setClients] = useState<Client[]>([]);
@@ -104,47 +64,55 @@ export default function ProjectsPage() {
   const [selectedClientId, setSelectedClientId] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
-// States for Editing Project
-  const [editingProjectId, setEditingProjectId] =useState<string | null>(null);
+
+  // States for Editing Project
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editProjectName, setEditProjectName] = useState('');
   const [editProjectDesc, setEditProjectDesc] = useState('');
   const [editProjectIsActive, setEditProjectIsActive] = useState<boolean>(true);
 
+  // States for Editing Client
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [editClientName, setEditClientName] = useState('');
+  const [editClientEmail, setEditClientEmail] = useState('');
+  const [editClientPhone, setEditClientPhone] = useState('');
+  const [editClientAddress, setEditClientAddress] = useState('');
+  const [editClientTaxId, setEditClientTaxId] = useState('');
+
   const fetchData = async () => {
-      if (!tenantSchema) return;
-      setIsLoading(true);
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/projects/list?tenantSchema=${tenantSchema}`
+    if (!tenantSchema) return;
+    setIsLoading(true);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/projects/list?tenantSchema=${tenantSchema}`
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const fetchedClients: Client[] = data.clients || [];
+        setClients(fetchedClients);
+        const clientsList = Array.isArray(fetchedClients) ? fetchedClients : [];
+        
+        const allProjects = clientsList.flatMap(client => 
+          (client.projects || []).map(p => ({
+            id: p.id,
+            name: p.name,
+            description: p.description,
+            isActive: p.isActive,
+            clientName: client.name,
+          }))
         );
-        if (response.ok) {
-          const data = await response.json();
-          const fetchedClients: Client[] = data.clients || [];
-          setClients(fetchedClients);
-          const clientsList = Array.isArray(fetchedClients) ? fetchedClients : [];
-          // 🌟 استخراج تمام پروژه‌ها از داخل مشتریان و آپدیت کردن استور سراسری
-          const allProjects = clientsList.flatMap(client => 
-            (client.projects || []).map(p => ({
-              id: p.id,
-              name: p.name,
-              description: p.description,
-              isActive: p.isActive,
-              clientName: client.name,
-            }))
-          );
-          useProjectStore.getState().setProjects(allProjects);
-        }
-      } catch (e) {
-        console.error('Failed to fetch clients and projects:', e);
+        useProjectStore.getState().setProjects(allProjects);
       }
-      setIsLoading(false);
-    };
+    } catch (e) {
+      console.error('Failed to fetch clients and projects:', e);
+    }
+    setIsLoading(false);
+  };
 
   useEffect(() => {
     fetchData();
   }, [tenantSchema]);
 
-  // تابع کمکی برای تبدیل دقایق به ساعت و دقیقه
   const formatWorkTime = (totalMinutes?: number) => {
     if (!totalMinutes || totalMinutes === 0) return '0 min';
     const hours = Math.floor(totalMinutes / 60);
@@ -187,6 +155,38 @@ export default function ProjectsPage() {
     }
   };
 
+  const handleUpdateClient = async (clientId: string) => {
+    if (!editClientName.trim()) {
+      Alert.alert('Error', 'Client name cannot be empty.');
+      return;
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}/clients/update`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSchema,
+          clientId,
+          name: editClientName.trim(),
+          email: editClientEmail.trim() || null,
+          phone: editClientPhone.trim() || null,
+          address: editClientAddress.trim() || null,
+          taxId: editClientTaxId.trim() || null,
+        }),
+      });
+
+      if (response.ok) {
+        Alert.alert('Success', 'Client updated successfully!');
+        setEditingClientId(null);
+        fetchData();
+      } else {
+        Alert.alert('Error', 'Failed to update client.');
+      }
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Network request failed.');
+    }
+  };
+
   const handleCreateProject = async () => {
     if (!selectedClientId || !projectName.trim()) {
       Alert.alert('Error', 'Please select a client and enter a project name.');
@@ -218,41 +218,40 @@ export default function ProjectsPage() {
   };
 
   const handleUpdateProject = async (projectId: string) => {
-      if (!editProjectName.trim()) {
-        Alert.alert('Error', 'Project name cannot be empty.');
-        return;
-      }
-      try {
-        const response = await fetch(`${API_BASE_URL}/projects/update`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tenantSchema,
-            projectId,
-            name: editProjectName.trim(),
-            description: editProjectDesc.trim() || null,
-            isActive: editProjectIsActive,
-          }),
-        });
+    if (!editProjectName.trim()) {
+      Alert.alert('Error', 'Project name cannot be empty.');
+      return;
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}/projects/update`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSchema,
+          projectId,
+          name: editProjectName.trim(),
+          description: editProjectDesc.trim() || null,
+          isActive: editProjectIsActive,
+        }),
+      });
 
-        if (response.ok) {
-          Alert.alert('Success', 'Project updated successfully!');
-          // آپدیت کردن استور محلی
-          useProjectStore.getState().updateProject(
-            projectId, 
-            editProjectName.trim(), 
-            editProjectDesc.trim(), 
-            editProjectIsActive
-          );
-          setEditingProjectId(null);
-          fetchData();
-        } else {
-          Alert.alert('Error', 'Failed to update project.');
-        }
-      } catch (error: any) {
-        Alert.alert('Error', error.message || 'Network request failed.');
+      if (response.ok) {
+        Alert.alert('Success', 'Project updated successfully!');
+        useProjectStore.getState().updateProject(
+          projectId, 
+          editProjectName.trim(), 
+          editProjectDesc.trim(), 
+          editProjectIsActive
+        );
+        setEditingProjectId(null);
+        fetchData();
+      } else {
+        Alert.alert('Error', 'Failed to update project.');
       }
-    };  
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Network request failed.');
+    }
+  };  
 
   return (
     <SafeAreaView style={styles.container}>
@@ -361,11 +360,88 @@ export default function ProjectsPage() {
         ) : (
           clients.map((c: Client) => (
             <View key={c.id} style={styles.clientCard}>
-              <Text style={styles.clientNameHeader}>🏢 {c.name}</Text>
-              {c.taxId ? <Text style={styles.clientDetail}>{t('taxID')}: {c.taxId}</Text> : null}
-              {c.email ? <Text style={styles.clientDetail}>{t('Email')}: {c.email}</Text> : null}
-              {c.address ? <Text style={styles.clientDetail}>{t('address')}: {c.address}</Text> : null}
+              {editingClientId === c.id ? (
+                /* --- حالت ویرایش مشتری --- */
+                <View style={{ paddingVertical: 4 }}>
+                  <Text style={styles.cardTitle}>✏️ {t('editClient')}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editClientName}
+                    onChangeText={setEditClientName}
+                    placeholder={t('clientName')}
+                    placeholderTextColor="#8E8E93"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editClientEmail}
+                    onChangeText={setEditClientEmail}
+                    placeholder={t('emailAddress')}
+                    placeholderTextColor="#8E8E93"
+                    keyboardType="email-address"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editClientPhone}
+                    onChangeText={setEditClientPhone}
+                    placeholder={t('phoneNumber')}
+                    placeholderTextColor="#8E8E93"
+                    keyboardType="phone-pad"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editClientTaxId}
+                    onChangeText={setEditClientTaxId}
+                    placeholder={t('pTaxID')}
+                    placeholderTextColor="#8E8E93"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={editClientAddress}
+                    onChangeText={setEditClientAddress}
+                    placeholder={t('pAddress')}
+                    placeholderTextColor="#8E8E93"
+                  />
 
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 5 }}>
+                    <TouchableOpacity 
+                      style={[styles.addButton, { backgroundColor: '#34C759', flex: 1, padding: 10, marginTop: 0 }]} 
+                      onPress={() => handleUpdateClient(c.id)}
+                    >
+                      <Text style={styles.addButtonText}>{t('saveChanges') || 'Save Changes'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={[styles.addButton, { backgroundColor: '#8E8E93', flex: 1, padding: 10, marginTop: 0 }]} 
+                      onPress={() => setEditingClientId(null)}
+                    >
+                      <Text style={styles.addButtonText}>{t('cancel') || 'Cancel'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                /* --- حالت نمایش معمولی مشتری --- */
+                <View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.clientNameHeader}>🏢 {c.name}</Text>
+                    <TouchableOpacity 
+                      onPress={() => {
+                        setEditingClientId(c.id);
+                        setEditClientName(c.name);
+                        setEditClientEmail(c.email || '');
+                        setEditClientPhone(c.phone || '');
+                        setEditClientAddress(c.address || '');
+                        setEditClientTaxId(c.taxId || '');
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, color: '#007AFF', fontWeight: '600' }}>{t('editClient')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {c.taxId ? <Text style={styles.clientDetail}>{t('taxID')}: {c.taxId}</Text> : null}
+                  {c.email ? <Text style={styles.clientDetail}>{t('Email')}: {c.email}</Text> : null}
+                  {c.address ? <Text style={styles.clientDetail}>{t('address')}: {c.address}</Text> : null}
+                </View>
+              )}
+
+              {/* پروژه‌های مشتری */}
               <View style={styles.projectsContainer}>
                 <Text style={styles.projectsHeader}>{t('projects')}:</Text>
                 {c.projects.length === 0 ? (
@@ -380,18 +456,17 @@ export default function ProjectsPage() {
                             style={styles.input}
                             value={editProjectName}
                             onChangeText={setEditProjectName}
-                            placeholder="Project Name"
+                            placeholder={t('projectName')}
                             placeholderTextColor="#8E8E93"
                           />
                           <TextInput
                             style={styles.input}
                             value={editProjectDesc}
                             onChangeText={setEditProjectDesc}
-                            placeholder="Description"
+                            placeholder={t('descriptionOptional')}
                             placeholderTextColor="#8E8E93"
                           />
                           
-                          {/* دکمه تغییر وضعیت فعال/غیرفعال */}
                           <TouchableOpacity
                             style={[
                               styles.chip,
@@ -409,13 +484,13 @@ export default function ProjectsPage() {
                               style={[styles.addButton, { backgroundColor: '#34C759', flex: 1, padding: 10, marginTop: 0 }]} 
                               onPress={() => handleUpdateProject(p.id)}
                             >
-                              <Text style={styles.addButtonText}>Save Changes</Text>
+                              <Text style={styles.addButtonText}>{t('saveChanges') || 'Save Changes'}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity 
                               style={[styles.addButton, { backgroundColor: '#8E8E93', flex: 1, padding: 10, marginTop: 0 }]} 
                               onPress={() => setEditingProjectId(null)}
                             >
-                              <Text style={styles.addButtonText}>Cancel</Text>
+                              <Text style={styles.addButtonText}>{t('cancel') || 'Cancel'}</Text>
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -425,7 +500,6 @@ export default function ProjectsPage() {
                           <View style={styles.projectInfoRow}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                               <Text style={styles.projectName}>🔹 {p.name}</Text>
-                              {/* نمایش برچسب وضعیت */}
                               <Text style={{ 
                                 fontSize: 10, 
                                 color: p.isActive ? '#34C759' : '#FF3B30', 
@@ -464,7 +538,7 @@ export default function ProjectsPage() {
               </View>
             </View>
           ))       
- )}
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -531,7 +605,7 @@ const styles = StyleSheet.create({
   projectName: { fontSize: 13, fontWeight: '600', color: '#333333' },
   projectTimeBadge: { fontSize: 11, fontWeight: '600', color: '#007AFF', backgroundColor: '#E1F5FE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
   projectDesc: { fontSize: 11, color: '#8E8E93', paddingLeft: 16, marginTop: 2 },
-centerContainer: {
+  centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',

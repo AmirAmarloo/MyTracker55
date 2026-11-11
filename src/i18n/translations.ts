@@ -164,6 +164,7 @@ export const translations = {
     registeredClientsPojects: 'Registered Clients & Projects',
     noClientsFound: 'No clients found in database.',
     noProjectsAddedYet: 'No projects added yet.',
+    editClient: 'Edit Client',
 
     //Register Company
     registerNewCompany: 'Register New Company',
@@ -356,6 +357,7 @@ export const translations = {
     registeredClientsPojects: 'Registrierte Kunden & Projekte',
     noClientsFound: 'Keine Klienten in der Datenbank gefunden.',
     noProjectsAddedYet: 'Noch keine Projekte hinzugefügt.',
+    editClient: 'Kunden bearbeiten',
 
     //Register Company
     registerNewCompany: 'Register New Company',
