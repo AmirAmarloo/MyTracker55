@@ -21,9 +21,8 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  const { t } = useLanguageStore();
   
-
   // استیت‌های مودال و فرم ثبت‌نام/تولید توکن
   const [modalVisible, setModalVisible] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -33,10 +32,13 @@ export default function AdminUsersPage() {
   const [tokenModalVisible, setTokenModalVisible] = useState(false);
   const [generatedToken, setGeneratedToken] = useState('');
 
-  // استیت‌های مودال ویرایش کاربر (شامل include_in_reports)
+  // استیت‌های مودال ویرایش کاربر
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [includeInReports, setIncludeInReports] = useState(true);
+  const [editFullName, setEditFullName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editIsActive, setEditIsActive] = useState(true);
 
   // استخراج پویا‌ی companyId از tenantSchema موجود در استور
   const companyId = tenantSchema ? tenantSchema.replace('tenant_', '').replace(/_/g, '-') : '';
@@ -50,7 +52,6 @@ export default function AdminUsersPage() {
   const loadUsers = async () => {
     try {
       setLoading(true);
-      // بازگرداندن مسیر صحیح اندپوینت به /users/list مطابق با بک‌اند شما
       const res = await fetch(`${API_BASE_URL}/users/list?tenantSchema=${tenantSchema}`);
       const data = await res.json();
       if (res.ok) {
@@ -89,7 +90,6 @@ export default function AdminUsersPage() {
         setFullName('');
         setRole('employee');
         
-        // نمایش توکن تولیدشده به ادمین
         setGeneratedToken(data.token);
         setTokenModalVisible(true);
         
@@ -104,29 +104,39 @@ export default function AdminUsersPage() {
 
   const handleOpenEditModal = (u: any) => {
     setSelectedUser(u);
-    // بررسی مقدار includeInReports (اگر undefined بود پیش‌فرض true در نظر گرفته شود)
+    setEditFullName(u.displayName || u.fullName || '');
+    setEditEmail(u.email || '');
+    
+    // 🌟 استخراج دقیق وضعیت فعال بودن کاربر
+    const activeStatus = u.isActive !== undefined ? u.isActive : (u.is_active !== undefined ? u.is_active : true);
+    setEditIsActive(Boolean(activeStatus));
+    
     setIncludeInReports(u.includeInReports !== undefined ? u.includeInReports : true);
     setEditModalVisible(true);
   };
 
-  const handleSaveUserReportStatus = async () => {
+  const handleSaveUser = async () => {
     if (!selectedUser) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/admin/users/${selectedUser.id}/report-status`, {
+      const res = await fetch(`${API_BASE_URL}/admin/users/${selectedUser.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fullName: editFullName,
+          email: editEmail,
+          isActive: editIsActive,
           includeInReports: includeInReports,
           tenantSchema: tenantSchema,
         }),
       });
 
       if (res.ok) {
-        Alert.alert('Success', 'User report settings updated successfully.');
+        Alert.alert('Success', 'User details updated successfully.');
         setEditModalVisible(false);
-        loadUsers();
+        loadUsers(); 
       } else {
-        Alert.alert('Error', 'Failed to update user settings.');
+        const errData = await res.json();
+        Alert.alert('Error', errData.detail || 'Failed to update user.');
       }
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Server connection error.');
@@ -168,32 +178,35 @@ export default function AdminUsersPage() {
           <Text style={styles.sectionTitle}>{t('tenantEmployeesAdmins')} ({filteredUsers.length})</Text>
 
           {filteredUsers.length === 0 ? (
-            <Text style={styles.emptyText}>{t('usersFoundMatchingYourSearch')}</Text>
+            <Text style={styles.emptyText}>{t('usersFoundMatchingYourSearch') || 'No users found.'}</Text>
           ) : (
-            filteredUsers.map((u) => (
-              <TouchableOpacity 
-                key={u.id} 
-                style={styles.card}
-                onPress={() => handleOpenEditModal(u)}
-              >
-                <View style={styles.cardRow}>
-                  <Text style={styles.userName}>{u.displayName || u.fullName}</Text>
-                  <Text
-                    style={[
-                      styles.roleBadge,
-                      u.role === 'admin' ? styles.adminBadge : styles.employeeBadge,
-                    ]}
-                  >
-                    {u.role.toUpperCase()}
-                  </Text>
-                </View>
-                <Text style={styles.userEmail}>✉️ {u.email || t('registeredviaToken')}</Text>
-                
-                <Text style={[styles.reportStatusText, { color: (u.includeInReports !== false) ? '#34C759' : '#FF9500' }]}>
-                  {(u.includeInReports !== false) ? t('includedInOfficialReports') : t('excludedFromReports')}
-                </Text>
-              </TouchableOpacity>
-            ))
+            filteredUsers.map((u) => {
+              // 🌟 بررسی دقیق اینکه آیا کاربر فعال است یا خیر
+              const active = u.isActive === true || u.is_active === true;
+              
+              return (
+                <TouchableOpacity 
+                  key={u.id} 
+                  style={[styles.card, !active && { backgroundColor: '#F9F9F9', opacity: 0.7 }]} 
+                  onPress={() => handleOpenEditModal(u)}
+                >
+                  <View style={styles.cardRow}>
+                    <Text style={[styles.userName, !active && { color: '#8E8E93' }]}>
+                      {u.displayName || u.fullName} {!active ? '🔴 (Inactive)' : '🟢'}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.roleBadge,
+                        u.role === 'admin' ? styles.adminBadge : styles.employeeBadge,
+                      ]}
+                    >
+                      {u.role.toUpperCase()}
+                    </Text>
+                  </View>
+                  <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -281,16 +294,40 @@ export default function AdminUsersPage() {
         </View>
       </Modal>
 
-      {/* Modal for editing user's include_in_reports status */}
+      {/* Modal for editing user's details */}
       <Modal visible={editModalVisible} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{t('editUserSettings')}</Text>
             {selectedUser && (
               <>
-                <Text style={styles.label}>{t('name')}: {selectedUser.displayName || selectedUser.fullName}</Text>
-                <Text style={styles.label}>{t('Email')}: {selectedUser.email || 'Registered via Token'}</Text>
-                
+                <Text style={styles.label}>{t('fullName')}:</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editFullName}
+                  onChangeText={setEditFullName}
+                />
+
+                <Text style={styles.label}>{t('Email')}:</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editEmail}
+                  onChangeText={setEditEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+
+                {/* سوئیچ وضعیت فعال/غیرفعال بودن کاربر */}
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLabel}>Active Status:</Text>
+                  <Switch
+                    value={editIsActive}
+                    onValueChange={setEditIsActive}
+                    trackColor={{ false: '#767577', true: '#34C759' }}
+                  />
+                </View>
+
+                {/* سوئیچ گزارش‌گیری */}
                 <View style={styles.switchRow}>
                   <Text style={styles.switchLabel}>{t('includeInOfficialReports')}:</Text>
                   <Switch
@@ -310,7 +347,7 @@ export default function AdminUsersPage() {
 
                   <TouchableOpacity
                     style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
-                    onPress={handleSaveUserReportStatus}
+                    onPress={handleSaveUser}
                   >
                     <Text style={styles.btnText}>{t('save')}</Text>
                   </TouchableOpacity>

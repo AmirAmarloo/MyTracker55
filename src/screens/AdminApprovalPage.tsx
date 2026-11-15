@@ -21,10 +21,9 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAbsenceStore } from '../state/useAbsenceStore';
 import { useLanguageStore } from '../state/useLanguageStore';
 
-
 export default function AdminApprovalPage() {
   const { tenantSchema } = useProfileStore();
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
+  const { t } = useLanguageStore();
   
   const [pendingEntries, setPendingEntries] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -34,7 +33,10 @@ export default function AdminApprovalPage() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [employeeAssignedProjects, setEmployeeAssignedProjects] = useState<any[]>([]); // 👈 پروژه‌های فیلترشده برای کارمند انتخابی
+  const [employeeAssignedProjects, setEmployeeAssignedProjects] = useState<any[]>([]);
+
+  // 🌟 استیت جدید برای پروژه‌های مختص همان کارمندی که رکوردش در حال ویرایش است
+  const [editAssignedProjects, setEditAssignedProjects] = useState<any[]>([]);
   
   const [note, setNote] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -45,6 +47,13 @@ export default function AdminApprovalPage() {
     target: 'start' | 'end' | null;
     mode: 'date' | 'time';
   }>({ target: null, mode: 'date' });
+
+  // 🌟 States برای مودال ویرایش پیشرفته توسط ادمین
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<any>(null);
+  const [editDuration, setEditDuration] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [editProjectId, setEditProjectId] = useState('');
 
   const onChangePicker = (event: any, selectedDate?: Date) => {
     if (event.type === 'dismissed') {
@@ -61,7 +70,6 @@ export default function AdminApprovalPage() {
     setShowPicker({ target: null, mode: 'date' });
   };
 
-  // 🌟 هر بار که ادمین وارد این تب می‌شود، داده‌ها به صورت خودکار رفرش می‌شوند
   useFocusEffect(
     useCallback(() => {
       if (tenantSchema) {
@@ -72,7 +80,6 @@ export default function AdminApprovalPage() {
     }, [tenantSchema])
   );
 
-  // 1. Load pending entries
   const loadPendingEntries = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/time-entries/pending?tenantSchema=${tenantSchema}`);
@@ -85,10 +92,10 @@ export default function AdminApprovalPage() {
     }
   };
 
-  // 2. Load users list
   const loadUsers = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/users/list?tenantSchema=${tenantSchema}`);
+      // 🌟 اضافه شدن active_only=true تا فقط کاربران فعال برای انتخاب یا مدیریت نمایش داده شوند
+      const res = await fetch(`${API_BASE_URL}/users/list?tenantSchema=${tenantSchema}&active_only=true`);
       const data = await res.json();
       if (res.ok) {
         setUsers(data.users || []);
@@ -97,8 +104,6 @@ export default function AdminApprovalPage() {
       console.error('Failed to load users:', error);
     }
   };
-
-  // 3. Load projects
   const loadProjects = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/projects/list?tenantSchema=${tenantSchema}`);
@@ -117,10 +122,9 @@ export default function AdminApprovalPage() {
     }
   };
 
-  // 🌟 انتخاب کارمند در فرم ثبت دستی و دریافت پروژه‌های مختص او
   const handleSelectEmployeeForManualEntry = async (userId: string) => {
     setSelectedUserId(userId);
-    setSelectedProjectId(''); // ریست کردن پروژه انتخابی قبلی
+    setSelectedProjectId('');
     setEmployeeAssignedProjects([]);
 
     try {
@@ -128,7 +132,6 @@ export default function AdminApprovalPage() {
       const data = await res.json();
       if (res.ok) {
         const assignedIds = data.projects.map((p: any) => p.id);
-        // فیلتر کردن پروژه‌های کل شرکت بر اساس لیست مجاز این کارمند
         const filtered = projects.filter((p) => assignedIds.includes(p.id));
         setEmployeeAssignedProjects(filtered);
       }
@@ -137,21 +140,38 @@ export default function AdminApprovalPage() {
     }
   };
 
-  // 4. Approve or reject entry
-  const handleAction = async (entryId: string, status: 'approved' | 'rejected') => {
+  // 🌟 تابع پیشرفته تایید، رد یا ویرایش رکورد توسط ادمین
+  const handleAdvancedAction = async (status: 'approved' | 'rejected') => {
+    if (!editingEntry) return;
+
     try {
+      const payload: any = {
+        tenantSchema,
+        entryId: editingEntry.id,
+        status,
+      };
+
+      // اگر ادمین مقادیر را تغییر داده بود، ارسال می‌کنیم
+      if (editDuration !== '') {
+        payload.duration = parseInt(editDuration, 10);
+      }
+      if (editNote !== '') {
+        payload.note = editNote;
+      }
+      if (editProjectId !== '' && editProjectId !== editingEntry.projectId) {
+        payload.projectId = editProjectId;
+      }
+
       const res = await fetch(`${API_BASE_URL}/time-entries/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tenantSchema,
-          entryId,
-          status,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
         Alert.alert('Success', `Entry successfully ${status}.`);
+        setEditModalVisible(false);
+        setEditingEntry(null);
         loadPendingEntries();
       } else {
         Alert.alert('Error', 'Operation failed.');
@@ -161,7 +181,30 @@ export default function AdminApprovalPage() {
     }
   };
 
-  // 5. Admin manual entry submission
+  // باز کردن مودال ویرایش برای یک رکورد خاص
+  const openEditModal = async (item: any) => {
+    setEditingEntry(item);
+    setEditDuration(item.duration ? item.duration.toString() : '');
+    setEditNote(item.note || '');
+    setEditProjectId(item.projectId || '');
+    setEditAssignedProjects([]);
+
+    // 🌟 دریافت فقط پروژه‌های تخصیص‌یافته به این کارمند خاص
+    try {
+      const res = await fetch(`${API_BASE_URL}/projects/assigned-list?tenantSchema=${tenantSchema}&userId=${item.userId}&isAdmin=false`);
+      const data = await res.json();
+      if (res.ok) {
+        const assignedIds = data.projects.map((p: any) => p.id);
+        const filtered = projects.filter((p) => assignedIds.includes(p.id));
+        setEditAssignedProjects(filtered);
+      }
+    } catch (error) {
+      console.error('Failed to load assigned projects for edit:', error);
+    }
+
+    setEditModalVisible(true);
+  };
+
   const handleAdminSubmit = async () => {
     if (!selectedUserId || !selectedProjectId || !startDate || !endDate || !note.trim()) {
       Alert.alert('Error', 'Please fill in all fields.');
@@ -173,7 +216,7 @@ export default function AdminApprovalPage() {
       const endTime = endDate.getTime();
 
       if (isNaN(startTime) || isNaN(endTime) || endTime <= startTime) {
-        Alert.alert('Error', 'Invalid start or end time. End time must be after start time.');
+        Alert.alert('Error', 'Invalid start or end time.');
         return;
       }
 
@@ -195,16 +238,11 @@ export default function AdminApprovalPage() {
         isAdminAction: true,
       };
 
-
-      console.log('Sending Admin Manual Entry Payload:', JSON.stringify(payload, null, 2));
-
       const res = await fetch(`${API_BASE_URL}/time-entries/manual`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-
-      const responseData = await res.json();
 
       if (res.ok) {
         Alert.alert('Success', 'Time entry added and approved successfully.');
@@ -213,8 +251,9 @@ export default function AdminApprovalPage() {
         setSelectedUserId('');
         setSelectedProjectId('');
         setEmployeeAssignedProjects([]);
+        loadPendingEntries();
       } else {
-        console.error('Server error response (400):', responseData);
+        const responseData = await res.json();
         Alert.alert('Error', responseData.detail || 'Failed to submit entry.');     
       }
     } catch (error: any) {
@@ -225,10 +264,7 @@ export default function AdminApprovalPage() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        loadPendingEntries(),
-        loadUsers(),
-      ]);
+      await Promise.all([loadPendingEntries(), loadUsers()]);
     } catch (error) {
       console.error(error);
     } finally {
@@ -307,15 +343,82 @@ export default function AdminApprovalPage() {
         <Text style={styles.title}>🛡️ {t('adminApprovalPanel')}</Text>
       </View>
 
-      {/* Manual Entry Modal for Admin */}
+      {/* 🌟 مودال ویرایش و تایید پیشرفته توسط ادمین */}
+      <Modal visible={editModalVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
+              <Text style={styles.modalTitle}>✏️ Edit & Review Time Entry</Text>
+
+              <Text style={styles.label}>Duration (Minutes):</Text>
+              <TextInput
+                style={styles.input}
+                keyboardType="numeric"
+                value={editDuration}
+                onChangeText={setEditDuration}
+              />
+
+              <Text style={styles.label}>Note:</Text>
+              <TextInput
+                style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
+                multiline
+                value={editNote}
+                onChangeText={setEditNote}
+              />
+
+              <Text style={styles.label}>Change Project:</Text>
+              {editAssignedProjects.length === 0 ? (
+                <Text style={styles.subLabelHint}>⚠️ No projects assigned to this employee.</Text>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                  {editAssignedProjects.map((p) => (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={[styles.chip, editProjectId === p.id && styles.selectedChip]}
+                      onPress={() => setEditProjectId(p.id)}
+                    >
+                      <Text style={[styles.chipText, editProjectId === p.id && styles.selectedChipText]}>
+                        {p.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              <View style={[styles.modalBtnRow, { marginTop: 20 }]}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
+                  onPress={() => setEditModalVisible(false)}
+                >
+                  <Text style={styles.btnText}>Cancel</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: '#FF3B30' }]}
+                  onPress={() => handleAdvancedAction('rejected')}
+                >
+                  <Text style={styles.btnText}>Reject</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                  onPress={() => handleAdvancedAction('approved')}
+                >
+                  <Text style={styles.btnText}>Save & Approve</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal ثبت دستی توسط ادمین */}
       <Modal visible={modalVisible} animationType="slide" transparent={true}>
-        {/* کدهای مدال دستی بدون تغییر جایگزین شوند */}
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
               <Text style={styles.modalTitle}>{t('manualEntryForEmployee')}</Text>
 
-              {/* انتخاب کارمند */}
               <Text style={styles.label}> {t('selectEmployee')}:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
                 {users.map((u) => (
@@ -331,7 +434,6 @@ export default function AdminApprovalPage() {
                 ))}
               </ScrollView>
 
-              {/* انتخاب پروژه */}
               <Text style={styles.label}> {t('selectProject')}:</Text>
               {!selectedUserId ? (
                 <Text style={styles.subLabelHint}>👉 {t('pleaseSelectAnEmployeeFirst')}</Text>
@@ -353,7 +455,6 @@ export default function AdminApprovalPage() {
                 </ScrollView>
               )}
 
-              {/* انتخاب زمان شروع */}
               <Text style={styles.label}> {t('startDate')}:</Text>
               <View style={styles.dateTimeRow}>
                 <TouchableOpacity
@@ -370,7 +471,6 @@ export default function AdminApprovalPage() {
                 </TouchableOpacity>
               </View>
 
-              {/* انتخاب زمان پایان */}
               <Text style={styles.label}> {t('endDate')}:</Text>
               <View style={styles.dateTimeRow}>
                 <TouchableOpacity
@@ -428,7 +528,7 @@ export default function AdminApprovalPage() {
         </View>
       </Modal>
 
-      {/* Modal for Assigning Projects to Users */}
+      {/* Modal تخصیص پروژه به کاربر */}
       <Modal visible={assignModalVisible} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -477,14 +577,12 @@ export default function AdminApprovalPage() {
         </View>
       </Modal>    
 
-      {/* اسکرول‌وی اصلی صفحه */}
       <ScrollView 
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#007AFF" />
         }
       >
-        {/* دکمه‌های مدیریتی بالای صفحه به صورت منظم و تمام‌عرض */}
         <View style={{ marginBottom: 20 }}>
           <TouchableOpacity 
             style={styles.manageProjectsBtn} 
@@ -508,7 +606,6 @@ export default function AdminApprovalPage() {
           </TouchableOpacity>
         </View>
 
-        {/* 1. بخش Pending Requests */}
         <Text style={styles.sectionTitle}>{t('pendingRequests')} ({pendingEntries.length})</Text>
 
         {pendingEntries.length === 0 ? (
@@ -524,18 +621,27 @@ export default function AdminApprovalPage() {
               <Text style={styles.timeText}>
                 ⏱ {t('endDate')}: {new Date(item.endTime).toLocaleString()} ({item.duration} mins)
               </Text>
+              {item.note ? <Text style={styles.timeText}>📝 Note: {item.note}</Text> : null}
 
+              {/* دکمه‌های تایید سریع یا ویرایش کامل */}
               <View style={styles.btnRow}>
                 <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: '#007AFF' }]}
+                  onPress={() => openEditModal(item)}
+                >
+                  <Text style={styles.btnText}>✏️ Edit & Review</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   style={[styles.actionBtn, styles.approveBtn]}
-                  onPress={() => handleAction(item.id, 'approved')}
+                  onPress={() => handleAdvancedAction('approved')} // حالت ساده
                 >
                   <Text style={styles.btnText}>{t('approve')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rejectBtn]}
-                  onPress={() => handleAction(item.id, 'rejected')}
+                  onPress={() => handleAdvancedAction('rejected')}
                 >
                   <Text style={styles.btnText}>{t('reject')}</Text>
                 </TouchableOpacity>
@@ -544,7 +650,6 @@ export default function AdminApprovalPage() {
           ))
         )}
 
-        {/* 2. بخش Leave & Absence Approvals (با استایل کاملاً هماهنگ با کارت‌های بالا) */}
         <View style={{ marginTop: 25, marginBottom: 10 }}>
           <Text style={styles.sectionTitle}>{t('leaveAbsenceApprovals')}</Text>
           <Text style={{ fontSize: 12, color: '#8E8E93', marginBottom: 12 }}>{t('reviewAndManageEmployeeAbsenceRequests')}</Text>
@@ -575,7 +680,6 @@ export default function AdminApprovalPage() {
               <Text style={styles.timeText}>📅 {t('from')}: {abs.startDate} {t('to')}: {abs.endDate}</Text>
               {abs.note ? <Text style={styles.timeText}>📝 {t('note')}: {abs.note}</Text> : null}
 
-              {/* دکمه‌های تایید و رد کاملاً هم‌شکل با کارت‌های کارکرد */}
               <View style={styles.btnRow}>
                 <TouchableOpacity 
                   style={[styles.actionBtn, styles.approveBtn]} 
@@ -598,12 +702,11 @@ export default function AdminApprovalPage() {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F2F2F7' },
   header: { padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#C7C7CC' },
   title: { fontSize: 18, fontWeight: 'bold', color: '#1C1C1E' },
-  adminActionBtn: { backgroundColor: '#007AFF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
-  adminActionText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' },
   scroll: { padding: 20 },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#3A3A3C', marginBottom: 15 },
   emptyText: { color: '#8E8E93', fontStyle: 'italic', textAlign: 'center', marginTop: 30 },
@@ -612,7 +715,7 @@ const styles = StyleSheet.create({
   projectText: { fontSize: 13, color: '#3A3A3C', marginBottom: 4 },
   timeText: { fontSize: 12, color: '#666', marginBottom: 2 },
   btnRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
-  actionBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 6, marginLeft: 8 },
+  actionBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, marginLeft: 6 },
   approveBtn: { backgroundColor: '#34C759' },
   rejectBtn: { backgroundColor: '#FF3B30' },
   btnText: { color: '#FFFFFF', fontSize: 13, fontWeight: 'bold' },
@@ -629,58 +732,15 @@ const styles = StyleSheet.create({
   input: { backgroundColor: '#F2F2F7', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, fontSize: 13, color: '#1C1C1E', borderWidth: 1, borderColor: '#C7C7CC' },
   modalBtnRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 },
   modalBtn: { flex: 1, padding: 12, borderRadius: 8, alignItems: 'center', marginHorizontal: 5 },
-  dateTimeRow: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  pickerBtn: { 
-    flex: 0.48, 
-    backgroundColor: '#F2F2F7', 
-    padding: 10, 
-    borderRadius: 6, 
-    borderWidth: 1, 
-    borderColor: '#C7C7CC', 
-    alignItems: 'center' 
-  },
-  pickerBtnText: { 
-    fontSize: 12, 
-    color: '#1C1C1E', 
-    fontWeight: '500' 
-  },
-  manageProjectsBtn: {
-    backgroundColor: '#007AFF',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 15,
-  },
-  manageProjectsBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  projectRowItem: {
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#C7C7CC',
-    marginBottom: 8,
-  },
-  projectRowItemActive: {
-    backgroundColor: '#E8F2FF',
-    borderColor: '#007AFF',
-  },
-  projectRowText: {
-    fontSize: 14,
-    color: '#333333',
-  },
-  projectRowTextActive: {
-    fontWeight: '600',
-    color: '#007AFF',
-  },  
-  dateText: { fontSize: 13, color: '#3A3A3C', marginBottom: 6 },
+  dateTimeRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  pickerBtn: { flex: 0.48, backgroundColor: '#F2F2F7', padding: 10, borderRadius: 6, borderWidth: 1, borderColor: '#C7C7CC', alignItems: 'center' },
+  pickerBtnText: { fontSize: 12, color: '#1C1C1E', fontWeight: '500' },
+  manageProjectsBtn: { backgroundColor: '#007AFF', padding: 12, borderRadius: 8, alignItems: 'center', marginBottom: 15 },
+  manageProjectsBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  projectRowItem: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#C7C7CC', marginBottom: 8 },
+  projectRowItemActive: { backgroundColor: '#E8F2FF', borderColor: '#007AFF' },
+  projectRowText: { fontSize: 14, color: '#333333' },
+  projectRowTextActive: { fontWeight: '600', color: '#007AFF' },  
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   badgeText: { fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
 });

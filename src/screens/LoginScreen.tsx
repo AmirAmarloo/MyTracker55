@@ -41,7 +41,9 @@ export default function LoginScreen({ navigation }: { navigation: any }) {
         // navigation.replace('Dashboard');
       }
     } catch (err: any) {
-      console.error(err);
+      if (!err.response) {
+        console.error(err); 
+      }
       setError(err.response?.data?.detail || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);

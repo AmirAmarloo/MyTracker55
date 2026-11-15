@@ -12,10 +12,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTimeStore } from '../state/useTimeStore';
 import { useProfileStore } from '../state/useProfileStore';
-import { useNavigation } from '@react-navigation/native';
 import { API_BASE_URL } from '../utils/config';
 import * as Notifications from 'expo-notifications';
 import { useLanguageStore } from '../state/useLanguageStore';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useCallback } from 'react';
 
 export default function TimerPage() {
   const navigation = useNavigation<any>();
@@ -27,11 +28,15 @@ export default function TimerPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const { t, locale, setLocale, loadLocale } = useLanguageStore();
 
-  /* useEffect(() => {
-    loadLocale();
-  }, []);
- */
-  // بارگذاری پروژه‌ها بر اساس نقش کاربر
+  useFocusEffect(
+    useCallback(() => {
+      if (tenantSchema) {
+        fetchUserProjects();
+      }
+    }, [tenantSchema, role, userId])
+  );
+  
+   // بارگذاری پروژه‌ها بر اساس نقش کاربر
   useEffect(() => {
     if (tenantSchema) {
       fetchUserProjects();
@@ -47,8 +52,6 @@ export default function TimerPage() {
   }
   requestPermissions();
   }, []);
-
-
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -196,7 +199,7 @@ useEffect(() => {
         )}
 
         <View style={styles.card}>
-          <Text style={styles.projectLabel}>t('activeProject')</Text>
+          <Text style={styles.projectLabel}>{t('activeProject')}</Text>
           <Text style={styles.projectName}>
             {activeEntry ? activeEntry.projectName : currentProject.name}
           </Text>

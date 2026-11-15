@@ -25,6 +25,7 @@ export interface TimeEntry {
   duration?: number;
   breaks?: BreakEntry[];
   totalBreakDuration?: number;
+  approvalStatus?: 'approved' | 'rejected' | 'pending';
   synced: boolean;
   userId: string | null;
   note?: string;
