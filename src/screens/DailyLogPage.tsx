@@ -20,6 +20,8 @@ import { formatDurationHHMM } from '../helpers/timeFormatter';
 import { TimeEntry } from '../state/useTimeStore';
 import { useLanguageStore } from '../state/useLanguageStore';
 import { API_BASE_URL } from '../utils/config';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback } from 'react';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -66,6 +68,15 @@ export default function DailyLogPage() {
     fetchEntriesForDate();
   }, [selectedDate, tenantSchema, userId]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (tenantSchema) {
+        fetchAbsences(userId || 'usr_default');
+      }
+    }, [tenantSchema, userId])
+  );
+
+
   const now = new Date();
 
   const startOfWeek = new Date(now);
@@ -90,13 +101,10 @@ export default function DailyLogPage() {
 
   const filteredEntries = entries;
 
+  const selectedDateStr = getLocalDateString(selectedDate);
   const currentDayAbsence = absences.find((abs) => {
-    const start = new Date(abs.startDate);
-    const end = new Date(abs.endDate);
-    const current = new Date(selectedDate.toDateString());
-    return current >= start && current <= end;
+    return selectedDateStr >= abs.startDate && selectedDateStr <= abs.endDate;
   });
-
   const totalDayMinutes = filteredEntries.reduce((sum, entry) => sum + (entry.duration || 0), 0);
 
   const handleLogoutPress = () => {
@@ -204,14 +212,96 @@ export default function DailyLogPage() {
               : styles.krankheitBanner,
           ]}
         >
-          <Text style={styles.absenceBannerText}>
-            {currentDayAbsence.absenceType === 'urlaub'
-              ? '🌴 Holiday / Vacation'
-              : '🩺 Sick Leave'}
-          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.absenceBannerText}>
+              {currentDayAbsence.absenceType === 'urlaub'
+                ? '🌴 Holiday / Vacation'
+                : '🩺 Sick Leave'}
+            </Text>
+
+            {/* 🌟 نمایش وضعیت تایید مرخصی در بنر روز */}
+            <View
+              style={[
+                styles.statusBadge,
+                currentDayAbsence.approvalStatus === 'approved' && styles.approvedBadge,
+                currentDayAbsence.approvalStatus === 'rejected' && styles.rejectedBadge,
+                (!currentDayAbsence.approvalStatus || currentDayAbsence.approvalStatus === 'pending') && styles.pendingBadge,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  currentDayAbsence.approvalStatus === 'approved' && styles.approvedText,
+                  currentDayAbsence.approvalStatus === 'rejected' && styles.rejectedText,
+                  (!currentDayAbsence.approvalStatus || currentDayAbsence.approvalStatus === 'pending') && styles.pendingText,
+                ]}
+              >
+                {currentDayAbsence.approvalStatus === 'approved'
+                  ? '✓ Approved'
+                  : currentDayAbsence.approvalStatus === 'rejected'
+                  ? '✕ Rejected'
+                  : '⏳ Pending'}
+              </Text>
+            </View>
+          </View>
+
           {currentDayAbsence.note ? (
             <Text style={styles.absenceNoteText}>{t('note')}: {currentDayAbsence.note}</Text>
           ) : null}
+        </View>
+      )}
+
+      {/* 🌟 بخش نمایش آخرین درخواست‌های مرخصی کارمند و وضعیت آن‌ها */}
+      {absences.length > 0 && (
+        <View style={{ marginHorizontal: 15, marginBottom: 12, backgroundColor: '#fff', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#eee' }}>
+          <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#444', marginBottom: 8 }}>
+            📋 My Absence Requests
+          </Text>
+          {absences.slice(0, 3).map((abs, idx) => {
+            const st = abs.approvalStatus || 'pending';
+            const isApp = st === 'approved';
+            const isRej = st === 'rejected';
+            return (
+              <View
+                key={abs.id || idx}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingVertical: 6,
+                  borderBottomWidth: idx === Math.min(absences.length, 3) - 1 ? 0 : 1,
+                  borderBottomColor: '#f1f3f5',
+                }}
+              >
+                <View>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#333' }}>
+                    {abs.absenceType === 'urlaub' ? '🌴 Urlaub' : '🩺 Krankheit'} ({abs.startDate} ➔ {abs.endDate})
+                  </Text>
+                  {abs.note ? <Text style={{ fontSize: 11, color: '#888' }}>{abs.note}</Text> : null}
+                </View>
+
+                <View
+                  style={[
+                    styles.statusBadge,
+                    isApp && styles.approvedBadge,
+                    isRej && styles.rejectedBadge,
+                    !isApp && !isRej && styles.pendingBadge,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusBadgeText,
+                      isApp && styles.approvedText,
+                      isRej && styles.rejectedText,
+                      !isApp && !isRej && styles.pendingText,
+                    ]}
+                  >
+                    {isApp ? '✓ Approved' : isRej ? '✕ Rejected' : '⏳ Pending'}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
         </View>
       )}
 

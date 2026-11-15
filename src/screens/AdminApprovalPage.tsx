@@ -261,10 +261,12 @@ export default function AdminApprovalPage() {
     }
   };
 
+  //const { absences, isLoading, fetchAbsences, updateApproval } = useAbsenceStore();
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([loadPendingEntries(), loadUsers()]);
+      await Promise.all([loadPendingEntries(), loadUsers(), fetchAbsences()]);
     } catch (error) {
       console.error(error);
     } finally {
@@ -323,9 +325,16 @@ export default function AdminApprovalPage() {
 
   const { absences, isLoading, fetchAbsences, updateApproval } = useAbsenceStore();
 
-  useEffect(() => {
-    fetchAbsences();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      if (tenantSchema) {
+        loadPendingEntries();
+        loadUsers();
+        loadProjects();
+        fetchAbsences(); 
+      }
+    }, [tenantSchema])
+  );
 
   const handleActionAbsence = async (id: string | undefined, status: string) => {
     if (!id) return;
@@ -654,49 +663,47 @@ export default function AdminApprovalPage() {
           <Text style={styles.sectionTitle}>{t('leaveAbsenceApprovals')}</Text>
           <Text style={{ fontSize: 12, color: '#8E8E93', marginBottom: 12 }}>{t('reviewAndManageEmployeeAbsenceRequests')}</Text>
         </View>
-
         {isLoading ? (
           <ActivityIndicator size="large" color="#007AFF" style={{ marginVertical: 20 }} />
-        ) : absences.length === 0 ? (
+        ) : absences.filter(abs => !abs.approvalStatus || abs.approvalStatus === 'pending').length === 0 ? (
           <Text style={styles.emptyText}>{t('noPendingEntries')}</Text>
         ) : (
-          absences.map((abs, index) => (
-            <View key={`absence-${abs.id || index}`} style={styles.card}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Text style={styles.userName}>🏖️ {t('type')}: {abs.absenceType?.toUpperCase()}</Text>
-                <View style={[
-                  styles.badge, 
-                  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: abs.approvalStatus === 'approved' ? '#E8F8ED' : abs.approvalStatus === 'rejected' ? '#FDE8E8' : '#FFF3CD' }
-                ]}>
-                  <Text style={[
-                    styles.badgeText, 
-                    { color: abs.approvalStatus === 'approved' ? '#34C759' : abs.approvalStatus === 'rejected' ? '#FF3B30' : '#856404', textTransform: 'uppercase' }
+          absences
+            .filter(abs => !abs.approvalStatus || abs.approvalStatus === 'pending') // 🌟 فقط موارد در انتظار
+            .map((abs, index) => (
+              <View key={`absence-${abs.id || index}`} style={styles.card}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <Text style={styles.userName}>🏖️ {t('type')}: {abs.absenceType?.toUpperCase()}</Text>
+                  <View style={[
+                    styles.badge, 
+                    { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#FFF3CD' }
                   ]}>
-                    {abs.approvalStatus || 'pending'}
-                  </Text>
+                    <Text style={[styles.badgeText, { color: '#856404', textTransform: 'uppercase' }]}>
+                      {abs.approvalStatus || 'pending'}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.timeText}>📅 {t('from')}: {abs.startDate} {t('to')}: {abs.endDate}</Text>
+                {abs.note ? <Text style={styles.timeText}>📝 {t('note')}: {abs.note}</Text> : null}
+
+                <View style={styles.btnRow}>
+                  <TouchableOpacity 
+                    style={[styles.actionBtn, styles.approveBtn]} 
+                    onPress={() => handleActionAbsence(abs.id, 'approved')}
+                  >
+                    <Text style={styles.btnText}>{t('approve')}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    style={[styles.actionBtn, styles.rejectBtn]} 
+                    onPress={() => handleActionAbsence(abs.id, 'rejected')}
+                  >
+                    <Text style={styles.btnText}>{t('reject')}</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
-
-              <Text style={styles.timeText}>📅 {t('from')}: {abs.startDate} {t('to')}: {abs.endDate}</Text>
-              {abs.note ? <Text style={styles.timeText}>📝 {t('note')}: {abs.note}</Text> : null}
-
-              <View style={styles.btnRow}>
-                <TouchableOpacity 
-                  style={[styles.actionBtn, styles.approveBtn]} 
-                  onPress={() => handleActionAbsence(abs.id, 'approved')}
-                >
-                  <Text style={styles.btnText}>{t('approve')}</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[styles.actionBtn, styles.rejectBtn]} 
-                  onPress={() => handleActionAbsence(abs.id, 'rejected')}
-                >
-                  <Text style={styles.btnText}>{t('reject')}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))
+            ))
         )}
       </ScrollView> 
     </SafeAreaView>

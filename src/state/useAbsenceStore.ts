@@ -16,8 +16,8 @@ interface AbsenceState {
   absences: AbsenceItem[];
   isLoading: boolean;
   submitAbsence: (absence: AbsenceItem) => Promise<boolean>;
-  fetchAbsences: () => Promise<void>;
-  updateApproval: (absenceId: string, status: string) => Promise<boolean>; // 👈 متد جدید برای تایید و رد
+  fetchAbsences: (userId?: string) => Promise<void>; // 🌟 قابلیت دریافت بر اساس کاربر یا همه
+  updateApproval: (absenceId: string, status: string) => Promise<boolean>;
 }
 
 export const useAbsenceStore = create<AbsenceState>((set, get) => ({
@@ -25,8 +25,10 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
   isLoading: false,
 
   submitAbsence: async (absence) => {
-    const { tenantSchema } = useProfileStore.getState();
+    const { tenantSchema, userId } = useProfileStore.getState(); // 👈 گرفتن userId واقعی
     if (!tenantSchema) return false;
+
+    const targetUser = userId || 'usr_default';
 
     set({ isLoading: true });
     try {
@@ -35,13 +37,13 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tenantSchema,
-          userId: 'usr_default',
+          userId: targetUser, // 👈 ارسال آیدی واقعی به جای متن ثابت
           ...absence,
         }),
       });
 
       if (response.ok) {
-        await get().fetchAbsences();
+        await get().fetchAbsences(targetUser);
         set({ isLoading: false });
         return true;
       }
@@ -52,14 +54,19 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
     return false;
   },
 
-  fetchAbsences: async () => {
+  // 🌟 اصلاح fetchAbsences برای پشتیبانی از پنل ادمین (دریافت همه یا کاربر خاص)
+  fetchAbsences: async (userId?: string) => {
     const { tenantSchema } = useProfileStore.getState();
     if (!tenantSchema) return;
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/absences/list?tenantSchema=${tenantSchema}&user_id=usr_default`
-      );
+      // اگر userId پاس داده شود فیلتر می‌کند، وگرنه همه درخواست‌های تننت را برای ادمین می‌آورد
+      let url = `${API_BASE_URL}/absences/list?tenantSchema=${tenantSchema}`;
+      if (userId) {
+        url += `&user_id=${userId}`;
+      }
+
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         set({ absences: data.absences || [] });
@@ -68,7 +75,6 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
       console.error('Fetch absences error:', e);
     }
   },
-
   updateApproval: async (absenceId, status) => {
     const { tenantSchema } = useProfileStore.getState();
     if (!tenantSchema) return false;
@@ -85,8 +91,20 @@ export const useAbsenceStore = create<AbsenceState>((set, get) => ({
       });
 
       if (response.ok) {
-        await get().fetchAbsences(); // دریافت مجدد لیست پس از تغییر وضعیت
+        // 🌟 آپدیت آنی استیت محلی برای اینکه رکورد بلافاصله از لیست حذف شود
+        set({
+          absences: get().absences.map(item => 
+            (item.id === absenceId)
+              ? { ...item, approvalStatus: status }
+              : item
+          )
+        });
+
+        await get().fetchAbsences(); 
         return true;
+      } else {
+        const errData = await response.json();
+        console.error('Server error response:', errData);
       }
     } catch (e) {
       console.error('Update absence approval error:', e);
