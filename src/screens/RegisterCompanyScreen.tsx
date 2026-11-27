@@ -21,13 +21,18 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
   const [companyName, setCompanyName] = useState('');
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
+  const [password, setPassword] = useState(''); // 👈 استیت رمز عبور
   const [loading, setLoading] = useState(false);
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
-  
+  const { t } = useLanguageStore();
 
   const handleRegister = async () => {
-    if (!companyName.trim() || !adminName.trim() || !adminEmail.trim()) {
+    if (!companyName.trim() || !adminName.trim() || !adminEmail.trim() || !password.trim()) {
       Alert.alert('Error', 'Please fill in all fields.');
+      return;
+    }
+
+    if (password.trim().length < 6) {
+      Alert.alert('Error', 'Password must be at least 6 characters long.');
       return;
     }
 
@@ -40,26 +45,17 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
           companyName: companyName.trim(),
           adminName: adminName.trim(),
           adminEmail: adminEmail.trim().toLowerCase(),
+          password: password.trim(), // 👈 ارسال رمز عبور به سرور
         }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        // ذخیره اسکیمای تننت در استور پروفایل
         if (setTenantSchema) {
           setTenantSchema(data.tenantSchema, data.adminId, data.role);
         }
-
-        Alert.alert('Success', 'Company and Admin registered successfully!', [
-          {
-            text: 'OK',
-            onPress: () => {
-              // هدایت به صفحه ادمین یا داشبورد اصلی
-              // navigation.replace('AdminUsers'); 
-            },
-          },
-        ]);
+        Alert.alert('Success', 'Company and Admin registered successfully!');
       } else {
         Alert.alert('Error', data.detail || 'Failed to register company.');
       }
@@ -107,6 +103,15 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
               keyboardType="email-address"
               value={adminEmail}
               onChangeText={setAdminEmail}
+            />
+
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Min. 6 characters"
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
             />
 
             <TouchableOpacity

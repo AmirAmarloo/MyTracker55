@@ -1,128 +1,195 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { useProfileStore } from '../state/useProfileStore'; //
-import axios from 'axios';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { useProfileStore } from '../state/useProfileStore';
 import { API_BASE_URL } from '../utils/config';
 import { useLanguageStore } from '../state/useLanguageStore';
 
 export default function LoginScreen({ navigation }: { navigation: any }) {
+  const { setTenantSchema } = useProfileStore();
+  const { t, locale } = useLanguageStore();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
-
-  // استفاده از متد موجود در استور شما برای ذخیره اطلاعات پس از لاگین موفق
-  const setTenantSchema = useProfileStore((state) => state.setTenantSchema);
 
   const handleLogin = async () => {
-    if (!email || !password) {
-      setError('Please fill in both email and password fields.');
+    if (!email.trim() || !password.trim()) {
+      Alert.alert(
+        locale === 'de' ? 'Fehler' : 'Error',
+        locale === 'de' ? 'Bitte E-Mail und Passwort eingeben.' : 'Please enter email and password.'
+      );
       return;
     }
 
     try {
       setLoading(true);
-      setError('');
-
-      // ارسال درخواست به اندپوینت لاگین در بک‌اند
-      const response = await axios.post(`${API_BASE_URL}/auth/login`, {
-        email,
-        password,
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password: password.trim(),
+        }),
       });
 
-      const data = response.data;
+      const data = await res.json();
 
-      if (data.status === 'success') {
-        // ذخیره اطلاعات تننت و کاربر در Zustand و AsyncStorage
-        setTenantSchema(data.tenantSchema, data.userId, data.role);
-
-        // هدایت کاربر به داشبورد یا صفحه اصلی پنل
-        // navigation.replace('Dashboard');
+      if (res.ok) {
+        if (setTenantSchema) {
+          setTenantSchema(data.tenantSchema, data.userId, data.role);
+        }
+      } else {
+        Alert.alert(
+          locale === 'de' ? 'Anmeldung fehlgeschlagen' : 'Login Failed',
+          data.detail || 'Invalid credentials.'
+        );
       }
-    } catch (err: any) {
-      if (!err.response) {
-        console.error(err); 
-      }
-      setError(err.response?.data?.detail || 'Login failed. Please check your credentials.');
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Server connection error.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Login</Text>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={styles.container}
+    >
+      <View style={styles.formWrapper}>
+        <Text style={styles.title}>Login</Text>
 
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        <TextInput
+          style={styles.input}
+          placeholder="email"
+          placeholderTextColor="#8E8E93"
+          autoCapitalize="none"
+          keyboardType="email-address"
+          value={email}
+          onChangeText={setEmail}
+        />
 
-      <TextInput
-        style={styles.input}
-        placeholder="email"
-        placeholderTextColor="#888"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-      />
+        <TextInput
+          style={styles.input}
+          placeholder="password"
+          placeholderTextColor="#8E8E93"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
 
-      <TextInput
-        style={styles.input}
-        placeholder="password"
-        placeholderTextColor="#888"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
+        <TouchableOpacity style={styles.loginBtn} onPress={handleLogin} disabled={loading}>
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.loginBtnText}>
+              {locale === 'de' ? 'Anmelden' : 'Sign In'}
+            </Text>
+          )}
+        </TouchableOpacity>
 
-      <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
-        {loading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>{t('login')}</Text>
-        )}
-      </TouchableOpacity>
-    </View>
+        {/* 🌟 لینک‌های ناوبری برای ثبت شرکت جدید و فعال‌سازی حساب کارمند */}
+        <View style={styles.linksContainer}>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => navigation.navigate('RegisterCompany')}
+          >
+            <Text style={styles.secondaryBtnText}>
+              🏢 {locale === 'de' ? 'Neue Firma registrieren' : 'Register New Company'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.linkBtn}
+            onPress={() => navigation.navigate('ActivationScan')}
+          >
+            <Text style={styles.linkBtnText}>
+              🔑 {locale === 'de' ? 'Mitarbeiter-Code aktivieren' : 'Activate Employee Invite Code'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
-    padding: 20,
-    backgroundColor: '#fff',
+    padding: 24,
+  },
+  formWrapper: {
+    width: '100%',
   },
   title: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
-    marginBottom: 20,
+    color: '#1C1C1E',
     textAlign: 'center',
-    color: '#333',
+    marginBottom: 24,
   },
   input: {
+    backgroundColor: '#F9F9FB',
     borderWidth: 1,
-    borderColor: '#ccc',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 15,
-    fontSize: 16,
-    backgroundColor: '#f9f9f9',
+    borderColor: '#D1D1D6',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#1C1C1E',
+    marginBottom: 14,
   },
-  button: {
+  loginBtn: {
     backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 8,
+    paddingVertical: 14,
+    borderRadius: 10,
     alignItems: 'center',
+    marginTop: 6,
   },
-  buttonText: {
-    color: '#fff',
+  loginBtnText: {
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: 'bold',
   },
-  errorText: {
-    color: 'red',
-    marginBottom: 15,
-    textAlign: 'center',
+  linksContainer: {
+    marginTop: 28,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E5EA',
+    paddingTop: 20,
+    gap: 12,
+  },
+  secondaryBtn: {
+    backgroundColor: '#F2F2F7',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#C7C7CC',
+  },
+  secondaryBtnText: {
+    color: '#007AFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  linkBtn: {
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  linkBtnText: {
+    color: '#3A3A3C',
+    fontSize: 13,
+    fontWeight: '500',
   },
 });

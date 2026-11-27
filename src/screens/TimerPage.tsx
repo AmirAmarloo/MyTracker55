@@ -39,6 +39,7 @@ export default function TimerPage() {
    // بارگذاری پروژه‌ها بر اساس نقش کاربر
   useEffect(() => {
     if (tenantSchema) {
+      console.log("Fetching projects from:", `${API_BASE_URL}/...`);
       fetchUserProjects();
     }
   }, [tenantSchema, role, userId]);

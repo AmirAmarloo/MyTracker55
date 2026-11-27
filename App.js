@@ -126,13 +126,12 @@ export default function App() {
     <SafeAreaProvider>
       <View style={styles.container}>
         <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+        {/* 🌟 قرار گرفتن هدر و منوی زبان در بالاترین سطح برای دسترسی در صفحه Login */}
+        <GlobalHeaderBar />
         <NavigationContainer>
           {profileStatus === 'active' ? (
-            <View style={styles.mainContainer}>
-              <GlobalHeaderBar />
-              <View style={{ flex: 1 }}>
-                <MainTabNavigator />
-              </View>
+            <View style={{ flex: 1 }}>
+              <MainTabNavigator />
             </View>
           ) : (
             <AuthStack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>

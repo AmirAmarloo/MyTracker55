@@ -10,6 +10,7 @@ import {
   Modal,
   ActivityIndicator,
   Switch,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfileStore } from '../state/useProfileStore';
@@ -245,6 +246,7 @@ export default function AdminUsersPage() {
                 </Text>
               </TouchableOpacity>
             </View>
+
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
                 style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
@@ -260,100 +262,46 @@ export default function AdminUsersPage() {
                 <Text style={styles.btnText}>{t('generateToken')}</Text>
               </TouchableOpacity>
             </View>
-
           </View>
         </View>
       </Modal>
 
-      {/* Modal to show generated token to admin */}
+      {/* ۲. مودال دوم: نمایش توکن تولیدشده همراه با دکمه Share / Copy */}
       <Modal visible={tokenModalVisible} animationType="fade" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>🎉 {t('tokenGeneratedSuccessfully')}</Text>
             <Text style={styles.label}>{t('giveactivationtokenemployee')}</Text>
 
-            <View style={[styles.input, { backgroundColor: '#E5E5EA', justifyContent: 'center', marginVertical: 10, paddingVertical: 12 }]}>
-              <Text style={{ fontWeight: 'bold', color: '#007AFF', textAlign: 'center', fontSize: 16 }}>
+            <View style={[styles.input, { backgroundColor: '#E5E5EA', justifyContent: 'center', marginVertical: 10, paddingVertical: 14 }]}>
+              <Text selectable={true} style={{ fontWeight: 'bold', color: '#007AFF', textAlign: 'center', fontSize: 16 }}>
                 {generatedToken || '---'}
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={{ 
-                backgroundColor: '#007AFF', 
-                marginTop: 15, 
-                padding: 12, 
-                borderRadius: 8, 
-                alignItems: 'center' 
-              }}
-              onPress={() => setTokenModalVisible(false)}
-            >
-              <Text style={styles.btnText}>Done</Text>
-            </TouchableOpacity>          
-          </View>
-        </View>
-      </Modal>
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                onPress={async () => {
+                  try {
+                    await Share.share({
+                      message: `Your TimeTracker Invite Code: ${generatedToken}`,
+                    });
+                  } catch (err) {
+                    console.error(err);
+                  }
+                }}
+              >
+                <Text style={styles.btnText}>📤 Share / Copy</Text>
+              </TouchableOpacity>
 
-      {/* Modal for editing user's details */}
-      <Modal visible={editModalVisible} animationType="slide" transparent={true}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{t('editUserSettings')}</Text>
-            {selectedUser && (
-              <>
-                <Text style={styles.label}>{t('fullName')}:</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editFullName}
-                  onChangeText={setEditFullName}
-                />
-
-                <Text style={styles.label}>{t('Email')}:</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editEmail}
-                  onChangeText={setEditEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-
-                {/* سوئیچ وضعیت فعال/غیرفعال بودن کاربر */}
-                <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>Active Status:</Text>
-                  <Switch
-                    value={editIsActive}
-                    onValueChange={setEditIsActive}
-                    trackColor={{ false: '#767577', true: '#34C759' }}
-                  />
-                </View>
-
-                {/* سوئیچ گزارش‌گیری */}
-                <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>{t('includeInOfficialReports')}:</Text>
-                  <Switch
-                    value={includeInReports}
-                    onValueChange={setIncludeInReports}
-                    trackColor={{ false: '#767577', true: '#34C759' }}
-                  />
-                </View>
-
-                <View style={styles.modalBtnRow}>
-                  <TouchableOpacity
-                    style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
-                    onPress={() => setEditModalVisible(false)}
-                  >
-                    <Text style={styles.btnText}>{t('cancel')}</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
-                    onPress={handleSaveUser}
-                  >
-                    <Text style={styles.btnText}>{t('save')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#007AFF' }]}
+                onPress={() => setTokenModalVisible(false)}
+              >
+                <Text style={styles.btnText}>Done</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
