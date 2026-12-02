@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,15 +13,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useTimeStore } from '../state/useTimeStore';
+import { useFocusEffect } from '@react-navigation/native';
+import { useTimeStore, TimeEntry } from '../state/useTimeStore';
 import { useProfileStore } from '../state/useProfileStore';
 import { useAbsenceStore } from '../state/useAbsenceStore';
 import { formatDurationHHMM } from '../helpers/timeFormatter';
-import { TimeEntry } from '../state/useTimeStore';
 import { useLanguageStore } from '../state/useLanguageStore';
 import { API_BASE_URL } from '../utils/config';
-import { useFocusEffect } from '@react-navigation/native';
-import { useCallback } from 'react';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -37,45 +35,51 @@ export default function DailyLogPage() {
   const { absences, fetchAbsences, submitAbsence } = useAbsenceStore();
   const [isAbsenceModalOpen, setIsAbsenceModalOpen] = useState(false);
   const [absenceType, setAbsenceType] = useState<'urlaub' | 'krankheit'>('urlaub');
-  
+
   const [startDateObj, setStartDateObj] = useState<Date>(new Date());
   const [endDateObj, setEndDateObj] = useState<Date>(new Date());
-  
+
   const [absenceNote, setAbsenceNote] = useState('');
-  const [showDetails, setShowDetails] = useState(false);
+  // 🌟 به صورت پیش‌فرض باز است تا وضعیت تاییدها مستقیم جلوی چشم کارمند باشد
+  const [showDetails, setShowDetails] = useState(true);
 
-// لود کردن رکوردها بر اساس تاریخ انتخابی و کاربر جاری
-  useEffect(() => {
-    const fetchEntriesForDate = async () => {
-      if (!tenantSchema) return;
-      try {
-        const dateStr = getLocalDateString(selectedDate);
-        const url = `${API_BASE_URL}/time/list?tenantSchema=${tenantSchema}&userId=${userId || ''}&date=${dateStr}`;
-        //console.log("🔍 Fetching entries for date:", dateStr);
+  const getLocalDateString = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
 
-        const response = await fetch(url);
-        
-        if (response.ok) {
-          const data = await response.json();
-         // console.log("✅ Entries received:", data.entries);
-          useTimeStore.setState({ entries: data.entries || [] });
-        }
-      } catch (error) {
-        console.error('Failed to fetch entries for date:', error);
+  // تابع مشترک برای گرفتن رکوردهای روز انتخابی
+  const fetchEntriesForDate = useCallback(async () => {
+    if (!tenantSchema) return;
+    try {
+      const dateStr = getLocalDateString(selectedDate);
+      const url = `${API_BASE_URL}/time/list?tenantSchema=${tenantSchema}&userId=${userId || ''}&date=${dateStr}`;
+      const response = await fetch(url);
+
+      if (response.ok) {
+        const data = await response.json();
+        useTimeStore.setState({ entries: data.entries || [] });
       }
-    };
-
-    fetchEntriesForDate();
+    } catch (error) {
+      console.error('Failed to fetch entries for date:', error);
+    }
   }, [selectedDate, tenantSchema, userId]);
 
+  useEffect(() => {
+    fetchEntriesForDate();
+  }, [fetchEntriesForDate]);
+
+  // 🌟 آپدیت خودکار وضعیت تایید رکوردها و مرخصی‌ها هنگام باز کردن تب Logs
   useFocusEffect(
     useCallback(() => {
       if (tenantSchema) {
+        fetchEntriesForDate();
         fetchAbsences(userId || 'usr_default');
       }
-    }, [tenantSchema, userId])
+    }, [tenantSchema, userId, fetchEntriesForDate])
   );
-
 
   const now = new Date();
 
@@ -91,13 +95,6 @@ export default function DailyLogPage() {
   const monthlyMinutes = entries
     .filter((e) => new Date(e.startTime) >= startOfMonth)
     .reduce((sum, e) => sum + (e.duration || 0), 0);
-
-  const getLocalDateString = (date: Date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
 
   const filteredEntries = entries;
 
@@ -161,7 +158,6 @@ export default function DailyLogPage() {
     return acc;
   }, {});
 
-  // محتوای بالای صفحه (هدر تقویم، مرخصی و باکس خلاصه) که درون FlatList اسکرول خواهد شد
   const renderHeader = () => (
     <>
       <View style={styles.dateHeader}>
@@ -219,7 +215,6 @@ export default function DailyLogPage() {
                 : '🩺 Sick Leave'}
             </Text>
 
-            {/* 🌟 نمایش وضعیت تایید مرخصی در بنر روز */}
             <View
               style={[
                 styles.statusBadge,
@@ -251,7 +246,6 @@ export default function DailyLogPage() {
         </View>
       )}
 
-      {/* 🌟 بخش نمایش آخرین درخواست‌های مرخصی کارمند و وضعیت آن‌ها */}
       {absences.length > 0 && (
         <View style={{ marginHorizontal: 15, marginBottom: 12, backgroundColor: '#fff', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#eee' }}>
           <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#444', marginBottom: 8 }}>
@@ -353,23 +347,27 @@ export default function DailyLogPage() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* استفاده از FlatList سراسری برای اسکرول کامل و بی‌نقص صفحه */}
       <FlatList
         data={showDetails ? filteredEntries : []}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={renderHeader}
         contentContainerStyle={{ paddingBottom: 40 }}
         renderItem={({ item }) => {
-          // تعیین رنگ و متن بر اساس وضعیت تایید رکورد
           const status = item.approvalStatus || 'pending';
           const isApproved = status === 'approved';
           const isRejected = status === 'rejected';
 
+          // محاسبه تفاوت بین بازه ثبت‌شده اولیه و مدت زمان نهایی تاییدشده توسط ادمین
+          const rawSpanMins = item.endTime && item.startTime
+            ? Math.round((item.endTime - item.startTime) / (1000 * 60))
+            : item.duration || 0;
+          const isModifiedByAdmin = isApproved && rawSpanMins > 0 && Math.abs(rawSpanMins - (item.duration || 0)) > 1;
+
           return (
             <View style={styles.entryRow}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                  <View style={[styles.projectTag, { maxWidth: 250 }]}>
+                  <View style={[styles.projectTag, { maxWidth: 160 }]}>
                     <Text style={styles.projectTagText} numberOfLines={1} ellipsizeMode="tail">
                       {item.clientName || t('noClient')}
                     </Text>
@@ -379,7 +377,7 @@ export default function DailyLogPage() {
                   </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <Text style={styles.dateText}>
                     {new Date(item.startTime).toLocaleTimeString('de-DE', {
                       hour: '2-digit',
@@ -394,7 +392,7 @@ export default function DailyLogPage() {
                       : '--:--'}
                   </Text>
 
-                  {/* برچسب وضعیت تایید توسط ادمین */}
+                  {/* برچسب وضعیت تایید */}
                   <View
                     style={[
                       styles.statusBadge,
@@ -415,9 +413,35 @@ export default function DailyLogPage() {
                     </Text>
                   </View>
                 </View>
+
+                {/* 🌟 هشدار در صورت تغییر مدت زمان توسط ادمین */}
+                {isModifiedByAdmin && (
+                  <Text style={{ fontSize: 11, color: '#D97706', marginTop: 4, fontWeight: '600' }}>
+                    ⚠️ Adjusted by Admin (Logged: {formatDurationHHMM(rawSpanMins)})
+                  </Text>
+                )}
+
+                {/* 🌟 نمایش یادداشت کارمند یا توضیح ادمین */}
+                {item.note ? (
+                  <Text style={{ fontSize: 12, color: '#555', marginTop: 4 }}>
+                    📝 {item.note}
+                  </Text>
+                ) : null}
               </View>
 
-              <Text style={styles.durationText}>{formatDurationHHMM(item?.duration || 0)}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text
+                  style={[
+                    styles.durationText,
+                    isRejected && { textDecorationLine: 'line-through', color: '#999' },
+                  ]}
+                >
+                  {formatDurationHHMM(item?.duration || 0)}
+                </Text>
+                <Text style={{ fontSize: 10, color: '#888' }}>
+                  {isApproved ? 'Approved' : isRejected ? 'Rejected' : 'Pending'}
+                </Text>
+              </View>
             </View>
           );
         }}
@@ -432,7 +456,7 @@ export default function DailyLogPage() {
               <Text style={styles.logoutText}>{t('resetProfileLogout')}</Text>
             </TouchableOpacity>
           </View>
-        }      
+        }
       />
 
       {/* Modal فرم ثبت مرخصی / استعلاجی */}

@@ -23,11 +23,11 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { t } = useLanguageStore();
-  
+
   // استیت‌های مودال و فرم ثبت‌نام/تولید توکن
   const [modalVisible, setModalVisible] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<'admin' | 'employee'>('employee'); 
+  const [role, setRole] = useState<'admin' | 'employee'>('employee');
 
   // استیت‌های مودال نمایش توکن خروجی به ادمین
   const [tokenModalVisible, setTokenModalVisible] = useState(false);
@@ -41,7 +41,6 @@ export default function AdminUsersPage() {
   const [editEmail, setEditEmail] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
 
-  // استخراج پویا‌ی companyId از tenantSchema موجود در استور
   const companyId = tenantSchema ? tenantSchema.replace('tenant_', '').replace(/_/g, '-') : '';
 
   useEffect(() => {
@@ -64,7 +63,7 @@ export default function AdminUsersPage() {
       setLoading(false);
     }
   };
-  
+
   const handleGenerateToken = async () => {
     if (!fullName.trim()) {
       Alert.alert('Error', 'Please enter full name.');
@@ -90,10 +89,10 @@ export default function AdminUsersPage() {
         setModalVisible(false);
         setFullName('');
         setRole('employee');
-        
+
         setGeneratedToken(data.token);
         setTokenModalVisible(true);
-        
+
         loadUsers();
       } else {
         Alert.alert('Error', data.detail || 'Failed to create employee token.');
@@ -107,11 +106,10 @@ export default function AdminUsersPage() {
     setSelectedUser(u);
     setEditFullName(u.displayName || u.fullName || '');
     setEditEmail(u.email || '');
-    
-    // 🌟 استخراج دقیق وضعیت فعال بودن کاربر
+
     const activeStatus = u.isActive !== undefined ? u.isActive : (u.is_active !== undefined ? u.is_active : true);
     setEditIsActive(Boolean(activeStatus));
-    
+
     setIncludeInReports(u.includeInReports !== undefined ? u.includeInReports : true);
     setEditModalVisible(true);
   };
@@ -134,7 +132,7 @@ export default function AdminUsersPage() {
       if (res.ok) {
         Alert.alert('Success', 'User details updated successfully.');
         setEditModalVisible(false);
-        loadUsers(); 
+        loadUsers();
       } else {
         const errData = await res.json();
         Alert.alert('Error', errData.detail || 'Failed to update user.');
@@ -144,8 +142,7 @@ export default function AdminUsersPage() {
     }
   };
 
-  // فیلتر کردن کاربران بر اساس نام یا ایمیل برای سرچ‌بار
-  const filteredUsers = users.filter((u) => 
+  const filteredUsers = users.filter((u) =>
     (u.displayName || u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
     (u.email || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -159,7 +156,6 @@ export default function AdminUsersPage() {
         </TouchableOpacity>
       </View>
 
-      {/* سرچ‌بار */}
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
@@ -182,13 +178,12 @@ export default function AdminUsersPage() {
             <Text style={styles.emptyText}>{t('usersFoundMatchingYourSearch') || 'No users found.'}</Text>
           ) : (
             filteredUsers.map((u) => {
-              // 🌟 بررسی دقیق اینکه آیا کاربر فعال است یا خیر
               const active = u.isActive === true || u.is_active === true;
-              
+
               return (
-                <TouchableOpacity 
-                  key={u.id} 
-                  style={[styles.card, !active && { backgroundColor: '#F9F9F9', opacity: 0.7 }]} 
+                <TouchableOpacity
+                  key={u.id}
+                  style={[styles.card, !active && { backgroundColor: '#F9F9F9', opacity: 0.7 }]}
                   onPress={() => handleOpenEditModal(u)}
                 >
                   <View style={styles.cardRow}>
@@ -204,7 +199,10 @@ export default function AdminUsersPage() {
                       {u.role.toUpperCase()}
                     </Text>
                   </View>
-                  <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
+                  <View style={styles.cardRow}>
+                    <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
+                    <Text style={{ fontSize: 11, color: '#007AFF', fontWeight: '600' }}>✏️ Edit</Text>
+                  </View>
                 </TouchableOpacity>
               );
             })
@@ -212,7 +210,7 @@ export default function AdminUsersPage() {
         </ScrollView>
       )}
 
-      {/* Modal for entering employee full name and role */}
+      {/* ۱. مودال ساخت کارمند و تولید توکن */}
       <Modal visible={modalVisible} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -266,7 +264,7 @@ export default function AdminUsersPage() {
         </View>
       </Modal>
 
-      {/* ۲. مودال دوم: نمایش توکن تولیدشده همراه با دکمه Share / Copy */}
+      {/* ۲. مودال نمایش توکن همراه با دکمه Share / Copy */}
       <Modal visible={tokenModalVisible} animationType="fade" transparent={true}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -305,6 +303,68 @@ export default function AdminUsersPage() {
           </View>
         </View>
       </Modal>
+
+      {/* ۳. مودال ویرایش مشخصات، فعال/غیرفعال‌سازی و مشارکت در گزارش‌ها */}
+      <Modal visible={editModalVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>{t('editUserSettings')}</Text>
+            {selectedUser && (
+              <>
+                <Text style={styles.label}>{t('fullName')}:</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editFullName}
+                  onChangeText={setEditFullName}
+                />
+
+                <Text style={styles.label}>{t('Email')}:</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editEmail}
+                  onChangeText={setEditEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLabel}>Active Status:</Text>
+                  <Switch
+                    value={editIsActive}
+                    onValueChange={setEditIsActive}
+                    trackColor={{ false: '#767577', true: '#34C759' }}
+                  />
+                </View>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLabel}>{t('includeInOfficialReports')}:</Text>
+                  <Switch
+                    value={includeInReports}
+                    onValueChange={setIncludeInReports}
+                    trackColor={{ false: '#767577', true: '#34C759' }}
+                  />
+                </View>
+
+                <View style={styles.modalBtnRow}>
+                  <TouchableOpacity
+                    style={[styles.modalBtn, { backgroundColor: '#8E8E93' }]}
+                    onPress={() => setEditModalVisible(false)}
+                  >
+                    <Text style={styles.btnText}>{t('cancel')}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                    onPress={handleSaveUser}
+                  >
+                    <Text style={styles.btnText}>{t('save')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -324,8 +384,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#FFFFFF', padding: 15, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: '#C7C7CC' },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   userName: { fontSize: 15, fontWeight: 'bold', color: '#1C1C1E' },
-  userEmail: { fontSize: 13, color: '#666', marginBottom: 4 },
-  reportStatusText: { fontSize: 11, fontWeight: '600', marginTop: 4 },
+  userEmail: { fontSize: 13, color: '#666' },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, fontSize: 10, fontWeight: 'bold' },
   adminBadge: { backgroundColor: '#FF3B30', color: '#FFF' },
   employeeBadge: { backgroundColor: '#007AFF', color: '#FFF' },
