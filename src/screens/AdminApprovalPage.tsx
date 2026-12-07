@@ -140,26 +140,28 @@ export default function AdminApprovalPage() {
     }
   };
 
-  // 🌟 تابع پیشرفته تایید، رد یا ویرایش رکورد توسط ادمین
-  const handleAdvancedAction = async (status: 'approved' | 'rejected') => {
-    if (!editingEntry) return;
+  const handleAdvancedAction = async (status: 'approved' | 'rejected', targetEntry?: any) => {
+    const entryToProcess = targetEntry || editingEntry;
+    if (!entryToProcess) return;
 
     try {
       const payload: any = {
         tenantSchema,
-        entryId: editingEntry.id,
+        entryId: entryToProcess.id,
         status,
       };
 
-      // اگر ادمین مقادیر را تغییر داده بود، ارسال می‌کنیم
-      if (editDuration !== '') {
-        payload.duration = parseInt(editDuration, 10);
-      }
-      if (editNote !== '') {
-        payload.note = editNote;
-      }
-      if (editProjectId !== '' && editProjectId !== editingEntry.projectId) {
-        payload.projectId = editProjectId;
+      // اگر از طریق مودال ویرایش صدا زده شده بود، تغییرات را هم می‌فرستیم
+      if (!targetEntry && editingEntry) {
+        if (editDuration !== '') {
+          payload.duration = parseInt(editDuration, 10);
+        }
+        if (editNote !== '') {
+          payload.note = editNote;
+        }
+        if (editProjectId !== '' && editProjectId !== editingEntry.projectId) {
+          payload.projectId = editProjectId;
+        }
       }
 
       const res = await fetch(`${API_BASE_URL}/time-entries/approve`, {
@@ -174,7 +176,8 @@ export default function AdminApprovalPage() {
         setEditingEntry(null);
         loadPendingEntries();
       } else {
-        Alert.alert('Error', 'Operation failed.');
+        const errData = await res.json();
+        Alert.alert('Error', errData.detail || 'Operation failed.');
       }
     } catch (error) {
       Alert.alert('Error', 'Server connection error.');
@@ -401,20 +404,20 @@ export default function AdminApprovalPage() {
                 >
                   <Text style={styles.btnText}>Cancel</Text>
                 </TouchableOpacity>
-
                 <TouchableOpacity
-                  style={[styles.modalBtn, { backgroundColor: '#FF3B30' }]}
-                  onPress={() => handleAdvancedAction('rejected')}
-                >
-                  <Text style={styles.btnText}>Reject</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.modalBtn, { backgroundColor: '#34C759' }]}
+                  style={[styles.actionBtn, styles.approveBtn]}
                   onPress={() => handleAdvancedAction('approved')}
                 >
-                  <Text style={styles.btnText}>Save & Approve</Text>
+                  <Text style={styles.btnText}>{t('approve')}</Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.rejectBtn]}
+                  onPress={() => handleAdvancedAction('rejected')}
+                >
+                  <Text style={styles.btnText}>{t('reject')}</Text>
+                </TouchableOpacity>
+
               </View>
             </ScrollView>
           </View>
@@ -620,7 +623,7 @@ export default function AdminApprovalPage() {
         {pendingEntries.length === 0 ? (
           <Text style={styles.emptyText}>{t('noPendingEntries')}</Text>
         ) : (
-          pendingEntries.map((item) => (
+          pendingEntries.map((item: any) => (
             <View key={item.id} style={styles.card}>
               <Text style={styles.userName}>👤 {t('selectEmployee')}: {item.userName}</Text>
               <Text style={styles.projectText}>📁 {t('selectProject')}: {item.projectName}</Text>
@@ -643,14 +646,14 @@ export default function AdminApprovalPage() {
 
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.approveBtn]}
-                  onPress={() => handleAdvancedAction('approved')} // حالت ساده
+                  onPress={() => handleAdvancedAction('approved', item)} 
                 >
                   <Text style={styles.btnText}>{t('approve')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rejectBtn]}
-                  onPress={() => handleAdvancedAction('rejected')}
+                  onPress={() => handleAdvancedAction('rejected', item)}
                 >
                   <Text style={styles.btnText}>{t('reject')}</Text>
                 </TouchableOpacity>
