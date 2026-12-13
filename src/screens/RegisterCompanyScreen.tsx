@@ -53,7 +53,7 @@ export default function RegisterCompanyScreen({ navigation }: { navigation: any 
 
       if (res.ok) {
         if (setTenantSchema) {
-          setTenantSchema(data.tenantSchema, data.adminId, data.role);
+          setTenantSchema(data.tenantSchema, data.adminId, data.role, data.companyName);
         }
         Alert.alert('Success', 'Company and Admin registered successfully!');
       } else {

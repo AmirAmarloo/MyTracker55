@@ -90,7 +90,7 @@ export default function ActivationScanScreen({ navigation }: { navigation: any }
 
       if (response.ok) {
         if (setTenantSchema) {
-          setTenantSchema(data.tenantSchema, data.userId, data.role);
+          setTenantSchema(data.tenantSchema, data.userId, data.role, data.companyName);
         }
         Alert.alert(
           locale === 'de' ? 'Erfolg' : 'Success',

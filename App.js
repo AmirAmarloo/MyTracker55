@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity, StyleSheet, Platform, StatusBar, Modal, FlatList } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'; // 👈 استفاده از Provider و Insets
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useProfileStore } from './src/state/useProfileStore';
 import { useProjectStore } from './src/state/useProjectStore'; 
 import { useLanguageStore } from './src/state/useLanguageStore';
+import { API_BASE_URL } from './src/utils/config';
 
 import ActivationScanScreen from './src/screens/ActivationScanScreen';
 import RegisterCompanyScreen from './src/screens/RegisterCompanyScreen';
@@ -67,6 +68,24 @@ function GlobalHeaderBar() {
   const insets = useSafeAreaInsets(); // 👈 گرفتن ارتفاع دقیق فضای امن بالا
   const { locale, setLocale } = useLanguageStore();
   const [modalVisible, setModalVisible] = useState(false);
+  const companyName = useProfileStore((state) => state.companyName);
+  const tenantSchema = useProfileStore((state) => state.tenantSchema);
+  const profileStatus = useProfileStore((state) => state.profileStatus);
+
+  useEffect(() => {
+    if (profileStatus === 'active' && tenantSchema && !companyName) {
+      fetch(`${API_BASE_URL}/auth/company-info?tenantSchema=${tenantSchema}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.companyName) {
+            useProfileStore.setState({ companyName: data.companyName });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [profileStatus, tenantSchema, companyName]);
+
+  //console.log("GlobalHeaderBar: companyName =", companyName); // Debugging line
 
   const languages = [
     { code: 'de', label: '🇩🇪 Deutsch' },
@@ -76,20 +95,27 @@ function GlobalHeaderBar() {
   const currentLangLabel = languages.find(l => l.code === locale)?.label || '🌐 Language';
 
   return (
-    <View style={[styles.globalHeaderBar, { paddingTop: insets.top, height: 50 + insets.top }]}>
-      <Text style={styles.brandTitle}>⏱️ TimeTracker</Text>
-      
-      <TouchableOpacity 
-        style={styles.comboboxButton} 
+    <View style={[styles.globalHeaderBar, { paddingTop: insets.top, height: 54 + insets.top }]}>
+      <View style={{ flex: 1, paddingRight: 8 }}>
+        {/*<Text style={styles.brandTitle}>⏱️ TimeTracker</Text>*/}
+        {companyName ? (
+          <Text style={styles.companySubtitle} numberOfLines={1}>
+            🏢 {companyName}
+          </Text>
+        ) : null}
+      </View>
+
+      <TouchableOpacity
+        style={styles.comboboxButton}
         onPress={() => setModalVisible(true)}
       >
         <Text style={styles.comboboxButtonText}>{currentLangLabel} ▼</Text>
       </TouchableOpacity>
 
       <Modal visible={modalVisible} transparent animationType="fade">
-        <TouchableOpacity 
-          style={styles.modalOverlay} 
-          activeOpacity={1} 
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
           onPress={() => setModalVisible(false)}
         >
           <View style={styles.modalContent}>
@@ -177,7 +203,7 @@ const styles = StyleSheet.create({
     }),
   },
   brandTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: 'bold',
     color: '#1C1C1E',
   },
@@ -245,5 +271,12 @@ const styles = StyleSheet.create({
     color: '#007AFF',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  companySubtitle: {
+    fontSize: 15,
+    color: '#6E6E73',
+    fontWeight: '600',
+    marginTop: 1,
+    maxWidth: 180,
   },
 });

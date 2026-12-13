@@ -46,7 +46,7 @@ export default function LoginScreen({ navigation }: { navigation: any }) {
 
       if (res.ok) {
         if (setTenantSchema) {
-          setTenantSchema(data.tenantSchema, data.userId, data.role);
+          setTenantSchema(data.tenantSchema, data.userId, data.role, data.companyName);
         }
       } else {
         Alert.alert(
