@@ -3,3 +3,6 @@ D:\MyFiles\Projects\CostAccounting\MyTracker55
 
 set REACT_NATIVE_PACKAGER_HOSTNAME=172.20.10.12
 npx expo start --lan -c
+
+
+//(در آینده روی سرور آلمان، در فایل .env همان‌جا فقط مقدار EXPO_PUBLIC_API_URL را به آدرس واقعی API تغییر می‌دهید بدون اینکه نیاز به تغییر کد باشد.)
