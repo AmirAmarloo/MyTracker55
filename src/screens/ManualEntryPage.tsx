@@ -19,15 +19,39 @@ import { useLanguageStore } from '../state/useLanguageStore';
 export default function ManualEntryPage() {
   const { tenantSchema, role, userId } = useProfileStore();
   const [refreshing, setRefreshing] = useState(false);
-  const { t, locale, setLocale, loadLocale } = useLanguageStore();
-  
-  
+  const { t } = useLanguageStore();
+
+  const toDateInputValue = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const toTimeInputValue = (d: Date) => {
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+  };
+
+  const applyDatePart = (baseDate: Date, year: number, monthIndex: number, day: number) => {
+    const next = new Date(baseDate);
+    next.setFullYear(year, monthIndex, day);
+    return next;
+  };
+
+  const applyTimePart = (baseDate: Date, hours: number, minutes: number) => {
+    const next = new Date(baseDate);
+    next.setHours(hours, minutes, 0, 0);
+    return next;
+  };
+
   const [projects, setProjects] = useState<any[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  
+
   const [startDate, setStartDate] = useState(new Date());
   const [endDate, setEndDate] = useState(new Date(Date.now() + 3600000));
-  const [breakDuration, setBreakDuration] = useState('0'); // 👈 فیلد جدید برای ثبت استراحت (دقیقه)
+  const [breakDuration, setBreakDuration] = useState('0');
   const [note, setNote] = useState('');
 
   const [showPicker, setShowPicker] = useState<{
@@ -50,10 +74,10 @@ export default function ManualEntryPage() {
 
       const res = await fetch(url);
       const data = await res.json();
-      
+
       if (res.ok) {
         let allProjects: any[] = [];
-        
+
         if (role === 'admin') {
           data.clients?.forEach((c: any) => {
             c.projects?.forEach((p: any) => {
@@ -63,7 +87,7 @@ export default function ManualEntryPage() {
         } else {
           allProjects = Array.isArray(data.projects) ? data.projects : (Array.isArray(data) ? data : []);
         }
-        
+
         setProjects(allProjects);
         if (allProjects.length > 0 && !selectedProjectId) {
           setSelectedProjectId(allProjects[0].id);
@@ -89,14 +113,13 @@ export default function ManualEntryPage() {
     }
 
     const totalSpanMinutes = Math.round((endTime - startTime) / (1000 * 60));
-    const breakMins = parseInt(breakDuration) || 0;
+    const breakMins = parseInt(breakDuration, 10) || 0;
 
     if (breakMins >= totalSpanMinutes) {
       Alert.alert('Error', 'Break duration cannot be greater than or equal to total working time.');
       return;
     }
 
-    // محاسبه کار خالص (Net Duration) با کسر استراحت از کل زمان
     const netDuration = totalSpanMinutes - breakMins;
     const selectedProj = projects.find((p) => p.id === selectedProjectId);
     const currentUserId = userId || 'usr_device_user';
@@ -109,9 +132,19 @@ export default function ManualEntryPage() {
       clientName: selectedProj?.clientName || '',
       startTime,
       endTime,
-      duration: netDuration, // 👈 ارسال کار خالص
-      totalBreakDuration: breakMins, // 👈 ارسال مجموع زمان استراحت برای بررسی قوانین ArbZG
-      breaks: breakMins > 0 ? [{ id: 'manual_break_1', startTime, endTime: startTime + breakMins * 60000, duration: breakMins }] : [],
+      duration: netDuration,
+      totalBreakDuration: breakMins,
+      breaks:
+        breakMins > 0
+          ? [
+              {
+                id: `manual_break_${Date.now()}`,
+                startTime,
+                endTime: startTime + breakMins * 60000,
+                duration: breakMins,
+              },
+            ]
+          : [],
       note: note.trim(),
       isAdminAction: false,
     };
@@ -131,7 +164,6 @@ export default function ManualEntryPage() {
         setBreakDuration('0');
         setSelectedProjectId('');
       } else {
-        // نمایش خطای دقیق سرور (مانند خطاهای نقض قوانین ArbZG)
         Alert.alert('Compliance Error', resData.detail || 'Failed to submit manual entry.');
       }
     } catch (error: any) {
@@ -142,12 +174,82 @@ export default function ManualEntryPage() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await loadProjects(); 
+      await loadProjects();
     } catch (error) {
       console.error(error);
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleWebDateChange = (target: 'start' | 'end', value: string) => {
+    if (!value) return;
+    const [year, month, day] = value.split('-').map(Number);
+    if (!year || !month || !day) return;
+
+    if (target === 'start') {
+      setStartDate((prev) => applyDatePart(prev, year, month - 1, day));
+    } else {
+      setEndDate((prev) => applyDatePart(prev, year, month - 1, day));
+    }
+  };
+
+  const handleWebTimeChange = (target: 'start' | 'end', value: string) => {
+    if (!value) return;
+    const [hours, minutes] = value.split(':').map(Number);
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) return;
+
+    if (target === 'start') {
+      setStartDate((prev) => applyTimePart(prev, hours, minutes));
+    } else {
+      setEndDate((prev) => applyTimePart(prev, hours, minutes));
+    }
+  };
+
+  const renderDateTimeControls = (target: 'start' | 'end', currentDate: Date) => {
+    if (Platform.OS === 'web') {
+      return (
+        <View style={styles.dateTimeRow}>
+          <View style={styles.webInputWrapper}>
+            <input
+              type="date"
+              value={toDateInputValue(currentDate)}
+              onChange={(e) => handleWebDateChange(target, e.target.value)}
+              style={styles.webDateTimeInput as any}
+            />
+          </View>
+
+          <View style={styles.webInputWrapper}>
+            <input
+              type="time"
+              value={toTimeInputValue(currentDate)}
+              onChange={(e) => handleWebTimeChange(target, e.target.value)}
+              style={styles.webDateTimeInput as any}
+            />
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.dateTimeRow}>
+        <TouchableOpacity
+          style={styles.pickerBtn}
+          onPress={() => setShowPicker({ target, mode: 'date' })}
+        >
+          <Text style={styles.pickerBtnText}>📅 {currentDate.toLocaleDateString('de-DE')}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.pickerBtn}
+          onPress={() => setShowPicker({ target, mode: 'time' })}
+        >
+          <Text style={styles.pickerBtnText}>
+            ⏰ {currentDate.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   return (
@@ -156,7 +258,7 @@ export default function ManualEntryPage() {
         <Text style={styles.title}>✍️ {t('manualEntry')}</Text>
       </View>
 
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -164,54 +266,26 @@ export default function ManualEntryPage() {
       >
         <Text style={styles.label}>{t('selectProject')}:</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-          {Array.isArray(projects) && projects.map((p) => (
-            <TouchableOpacity
-              key={p.id}
-              style={[styles.chip, selectedProjectId === p.id && styles.selectedChip]}
-              onPress={() => setSelectedProjectId(p.id)}
-            >
-              <Text style={[styles.chipText, selectedProjectId === p.id && styles.selectedChipText]}>
-                {p.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {Array.isArray(projects) &&
+            projects.map((p) => (
+              <TouchableOpacity
+                key={p.id}
+                style={[styles.chip, selectedProjectId === p.id && styles.selectedChip]}
+                onPress={() => setSelectedProjectId(p.id)}
+              >
+                <Text style={[styles.chipText, selectedProjectId === p.id && styles.selectedChipText]}>
+                  {p.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
         </ScrollView>
 
         <Text style={styles.label}>{t('startTime')}:</Text>
-        <View style={styles.dateTimeRow}>
-          <TouchableOpacity
-            style={styles.pickerBtn}
-            onPress={() => setShowPicker({ target: 'start', mode: 'date' })}
-          >
-            <Text style={styles.pickerBtnText}>📅 {startDate.toLocaleDateString()}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.pickerBtn}
-            onPress={() => setShowPicker({ target: 'start', mode: 'time' })}
-          >
-            <Text style={styles.pickerBtnText}>⏰ {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-          </TouchableOpacity>
-        </View>
+        {renderDateTimeControls('start', startDate)}
 
         <Text style={styles.label}>{t('endTime')}:</Text>
-        <View style={styles.dateTimeRow}>
-          <TouchableOpacity
-            style={styles.pickerBtn}
-            onPress={() => setShowPicker({ target: 'end', mode: 'date' })}
-          >
-            <Text style={styles.pickerBtnText}>📅 {endDate.toLocaleDateString()}</Text>
-          </TouchableOpacity>
+        {renderDateTimeControls('end', endDate)}
 
-          <TouchableOpacity
-            style={styles.pickerBtn}
-            onPress={() => setShowPicker({ target: 'end', mode: 'time' })}
-          >
-            <Text style={styles.pickerBtnText}>⏰ {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* فیلد ثبت مدت زمان استراحت به دقیقه */}
         <Text style={styles.label}>{t('breakDurationMinutes')}:</Text>
         <TextInput
           style={styles.input}
@@ -221,25 +295,31 @@ export default function ManualEntryPage() {
           onChangeText={setBreakDuration}
         />
 
-        {showPicker.target !== null && (
+        {Platform.OS !== 'web' && showPicker.target !== null && (
           <DateTimePicker
             value={showPicker.target === 'start' ? startDate : endDate}
             mode={showPicker.mode}
             is24Hour={true}
             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(event, date) => {
-              if (event.type === 'dismissed') {
-                setShowPicker({ target: null, mode: 'date' });
+            onChange={(event, selected) => {
+              const currentTarget = showPicker.target;
+              const currentMode = showPicker.mode;
+              setShowPicker({ target: null, mode: 'date' });
+
+              if (event.type === 'dismissed' || !selected || !currentTarget) {
                 return;
               }
-              if (date) {
-                if (showPicker.target === 'start') {
-                  setStartDate(date);
-                } else if (showPicker.target === 'end') {
-                  setEndDate(date);
-                }
+
+              const updater = (prev: Date) =>
+                currentMode === 'date'
+                  ? applyDatePart(prev, selected.getFullYear(), selected.getMonth(), selected.getDate())
+                  : applyTimePart(prev, selected.getHours(), selected.getMinutes());
+
+              if (currentTarget === 'start') {
+                setStartDate(updater);
+              } else {
+                setEndDate(updater);
               }
-              setShowPicker({ target: null, mode: 'date' });
             }}
           />
         )}
@@ -272,7 +352,20 @@ const styles = StyleSheet.create({
   selectedChip: { backgroundColor: '#007AFF', borderColor: '#007AFF' },
   chipText: { fontSize: 13, color: '#333' },
   selectedChipText: { color: '#FFF', fontWeight: 'bold' },
-  dateTimeRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  dateTimeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  webInputWrapper: { flex: 1 },
+  webDateTimeInput: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    padding: '10px 12px',
+    borderRadius: 8,
+    fontSize: 14,
+    color: '#1C1C1E',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: '#C7C7CC',
+    boxSizing: 'border-box',
+  } as any,
   pickerBtn: { flex: 0.48, backgroundColor: '#FFFFFF', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#C7C7CC', alignItems: 'center' },
   pickerBtnText: { fontSize: 14, color: '#1C1C1E', fontWeight: '500' },
   input: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, fontSize: 14, color: '#1C1C1E', borderWidth: 1, borderColor: '#C7C7CC' },

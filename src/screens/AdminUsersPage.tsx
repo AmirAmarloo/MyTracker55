@@ -200,7 +200,7 @@ export default function AdminUsersPage() {
                     </Text>
                   </View>
                   <View style={styles.cardRow}>
-                    <Text style={styles.userEmail}>✉️ {u.email || 'Registered via Token'}</Text>
+                    <Text style={styles.userEmail}>✉️ {u.email || t('registeredviaToken')}</Text>
                     <Text style={{ fontSize: 11, color: '#007AFF', fontWeight: '600' }}>✏️ Edit</Text>
                   </View>
                 </TouchableOpacity>

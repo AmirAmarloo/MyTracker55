@@ -103,20 +103,31 @@ export default function DailyLogPage() {
     return selectedDateStr >= abs.startDate && selectedDateStr <= abs.endDate;
   });
   const totalDayMinutes = filteredEntries.reduce((sum, entry) => sum + (entry.duration || 0), 0);
+  const performLogout = () => {
+    clearProfile();
+    useTimeStore.setState({ entries: [], activeEntry: null });
+  };
 
   const handleLogoutPress = () => {
+    const title = 'Logout';
+    const message = 'Are you sure? All data for this user will be cleared.';
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) {
+        performLogout();
+      }
+      return;
+    }
+
     Alert.alert(
-      'Logout',
-      'Are you sure? All data for this user will be cleared.',
+      title,
+      message,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Yes, Reset',
           style: 'destructive',
-          onPress: () => {
-            clearProfile();
-            useTimeStore.setState({ entries: [], activeEntry: null });
-          },
+          onPress: performLogout,
         },
       ]
     );

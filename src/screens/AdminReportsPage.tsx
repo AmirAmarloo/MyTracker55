@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView, RefreshControl } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  ScrollView,
+  RefreshControl,
+  Platform,
+} from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -27,6 +38,11 @@ export default function AdminReportsPage() {
   const unSyncedEntries = entries.filter((e) => !e.synced);
   const unSyncedCount = unSyncedEntries.length;
 
+  const escapeCsvCell = (value: unknown) => {
+    const str = String(value ?? '');
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+  
   const [showMonthSelector, setShowMonthSelector] = useState(false);
   const monthsList = [
     { id: 1, name: 'Jan' }, { id: 2, name: 'Feb' }, { id: 3, name: 'Mar' },
@@ -96,7 +112,18 @@ export default function AdminReportsPage() {
       index === self.findIndex((t) => t.projectId === item.projectId)
   );
 
-  
+  const downloadBlobOnWeb = (blob: Blob, fileName: string) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  };
+
   
 
   useEffect(() => {
@@ -120,6 +147,39 @@ export default function AdminReportsPage() {
     fetchMonthlyReport(); 
   };
 
+
+    const resolveEmployeeName = (item: any) => {
+    const directName =
+      item?.employeeName ||
+      item?.employee_name ||
+      item?.fullName ||
+      item?.full_name ||
+      item?.userName ||
+      item?.user_name;
+    if (directName && String(directName).trim()) {
+      return String(directName).trim();
+    }
+
+    const uid = item?.userId || item?.user_id;
+    const usersList = dbReport?.users || dbReport?.employees || [];
+    if (uid && Array.isArray(usersList)) {
+      const found = usersList.find((u: any) => String(u.id) === String(uid));
+      const foundName = found?.fullName || found?.full_name || found?.name;
+      if (foundName) return String(foundName).trim();
+    }
+
+    return uid || '-';
+  };
+
+  const formatCsvValue = (value: unknown): string => {
+    const str = String(value ?? '');
+    if (str.includes(';') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+
   const handleExportCSV = async () => {
     if (!dbReport || (dbReport.entries?.length === 0 && dbReport.absences?.length === 0)) {
       Alert.alert('No Data', 'There are no recorded time entries for this month to export.');
@@ -127,27 +187,113 @@ export default function AdminReportsPage() {
     }
 
     try {
-      let csvContent = 'Type,Date,Client,Project,Start Time,End Time,Duration (Minutes),Note/Status\n';
+      const headers = [
+        'Type',
+        'Entry ID',
+        'Date',
+        'Employee',
+        'Client',
+        'Project',
+        'Start Time',
+        'End Time',
+        'Duration (Minutes)',
+        'Hours',
+        'Status',
+        'Note',
+      ];
 
-      dbReport.entries.forEach((item: any) => {
-        const entryDate = new Date(parseInt(item.startTime)).toLocaleDateString('de-DE');
-        const startTimeStr = new Date(parseInt(item.startTime)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-        const endTimeStr = item.endTime ? new Date(parseInt(item.endTime)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
-        const durationMin = item.durationMinutes || 0;
+      const lines: string[] = [headers.map(formatCsvValue).join(';')];
 
-        const cleanClient = (item.clientName || clientName || 'General').replace(/,/g, ' ');
-        const cleanProject = (item.projectName || 'Project').replace(/,/g, ' ');
+      (dbReport.entries || []).forEach((item: any, idx: number) => {
+        const rawStart = item.startTime ?? item.start_time;
+        const rawEnd = item.endTime ?? item.end_time;
+        const startMs = typeof rawStart === 'number' ? rawStart : parseInt(String(rawStart), 10);
+        const endMs =
+          rawEnd !== null && rawEnd !== undefined
+            ? typeof rawEnd === 'number'
+              ? rawEnd
+              : parseInt(String(rawEnd), 10)
+            : null;
 
-        csvContent += `"Work","${entryDate}","${cleanClient}","${cleanProject}","${startTimeStr}","${endTimeStr}",${durationMin},"Synced"\n`;
+        const entryDate = !Number.isNaN(startMs)
+          ? new Date(startMs).toLocaleDateString('de-DE')
+          : '-';
+        const startTimeStr = !Number.isNaN(startMs)
+          ? new Date(startMs).toLocaleTimeString('de-DE', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '-';
+        const endTimeStr =
+          endMs !== null && !Number.isNaN(endMs)
+            ? new Date(endMs).toLocaleTimeString('de-DE', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : '-';
+
+        const durationMin = Number(item.durationMinutes ?? item.duration_minutes ?? item.duration ?? 0);
+        const hoursDe = (durationMin / 60).toFixed(2).replace('.', ',');
+        const employee = resolveEmployeeName(item);
+        const realClient = item.clientName ?? item.client_name ?? '-';
+        const project = item.projectName ?? item.project_name ?? '-';
+        const status = item.approvalStatus ?? item.approval_status ?? 'pending';
+        const note = item.note ?? '';
+        const entryId = item.id ?? item.entryId ?? `row_${idx + 1}`;
+
+        lines.push(
+          [
+            'Work',
+            entryId,
+            entryDate,
+            employee,
+            realClient,
+            project,
+            startTimeStr,
+            endTimeStr,
+            durationMin,
+            hoursDe,
+            status,
+            note,
+          ]
+            .map(formatCsvValue)
+            .join(';')
+        );
       });
 
-      dbReport.absences.forEach((abs: any) => {
-        csvContent += `"Absence","${abs.startDate} to ${abs.endDate}","-","-","-","-",0,"${abs.absenceType.toUpperCase()}"\n`;
+      (dbReport.absences || []).forEach((abs: any, idx: number) => {
+        const employee = resolveEmployeeName(abs);
+        const absId = abs.id ?? `abs_${idx + 1}`;
+        lines.push(
+          [
+            'Absence',
+            absId,
+            `${abs.startDate ?? abs.start_date ?? '-'} - ${abs.endDate ?? abs.end_date ?? '-'}`,
+            employee,
+            '-',
+            '-',
+            '-',
+            '-',
+            0,
+            '0,00',
+            abs.approvalStatus ?? abs.approval_status ?? 'pending',
+            abs.absenceType ?? abs.absence_type ?? '',
+          ]
+            .map(formatCsvValue)
+            .join(';')
+        );
       });
 
+      const csvContent = `\uFEFFsep=;\r\n${lines.join('\r\n')}`;
       const fileName = `MonthlyAuditReport_${selectedYear}_${selectedMonth}.csv`;
-      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
 
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        downloadBlobOnWeb(blob, fileName);
+        return;
+      }
+
+      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
       await FileSystem.writeAsStringAsync(fileUri, csvContent, {
         encoding: FileSystem.EncodingType.UTF8,
       });
@@ -167,19 +313,20 @@ export default function AdminReportsPage() {
   };
 
 
-// 2. گروه‌بندی روی داده‌های کاملاً یکتا
-  const groupedByClient = uniqueProjectReports.reduce((acc: any, curr: any) => {
-    const client = curr.clientName || 'General / Unassigned';
-    if (!acc[client]) {
-      acc[client] = {
-        clientName: client,
-        totalClientMinutes: 0,
-        projects: []
-      };
-    }
-    acc[client].totalClientMinutes += curr.totalMinutes;
-    acc[client].projects.push(curr);
-    return acc;
+  
+  // 2. گروه‌بندی روی داده‌های کاملاً یکتا
+    const groupedByClient = uniqueProjectReports.reduce((acc: any, curr: any) => {
+      const client = curr.clientName || 'General / Unassigned';
+      if (!acc[client]) {
+        acc[client] = {
+          clientName: client,
+          totalClientMinutes: 0,
+          projects: []
+        };
+      }
+      acc[client].totalClientMinutes += curr.totalMinutes;
+      acc[client].projects.push(curr);
+      return acc;
   }, {});
 
   const clientGroups = Object.values(groupedByClient);
@@ -198,10 +345,20 @@ export default function AdminReportsPage() {
 
     try {
       const url = `${API_BASE_URL}/admin/export-datev?tenantSchema=${tenantSchema}&year=${selectedYear}&month=${selectedMonth}`;
-      
-      const fileUri = `${FileSystem.documentDirectory}DATEV_Report_${selectedYear}_${selectedMonth}.csv`;
-      
-      // دانلود مستقیم فایل از سرور
+      const fileName = `DATEV_Report_${selectedYear}_${selectedMonth}.csv`;
+
+      if (Platform.OS === 'web') {
+        const response = await fetch(url);
+        if (!response.ok) {
+          Alert.alert('Error', 'Failed to generate DATEV report from server.');
+          return;
+        }
+        const blob = await response.blob();
+        downloadBlobOnWeb(blob, fileName);
+        return;
+      }
+
+      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
       const downloadResult = await FileSystem.downloadAsync(url, fileUri);
 
       if (downloadResult.status === 200) {
